@@ -53,12 +53,36 @@ const GRACE = 120000;
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.ico': 'image/x-icon' };
 const PUB = path.join(__dirname, 'public');
+
+// Hardening headers on every response. The browser door holds a session id, so no
+// referrer may leak it to a third party, and no other site may frame the game
+// (clickjacking a "Password:" prompt is the classic BBS door trick).
+const SEC = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'SAMEORIGIN',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+};
+// index.html carries its terminal renderer inline; the graphical client loads only files.
+const csp = inlineScripts => "default-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; "
+  + "frame-ancestors 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+  + "style-src 'self' 'unsafe-inline'; script-src 'self'" + (inlineScripts ? " 'unsafe-inline'" : '');
+
+function head(res, code, extra = {}) {
+  const h = { ...SEC, ...extra };
+  const ct = h['Content-Type'] || '';
+  if (ct.startsWith('text/html')) h['Content-Security-Policy'] = csp(/index\.html$/.test(h['X-Src'] || ''));
+  delete h['X-Src'];
+  res.writeHead(code, h);
+}
+
 function file(res, p, cache = 'no-store') {
   try {
     const body = fs.readFileSync(p);
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream', 'Cache-Control': cache });
+    head(res, 200, { 'X-Src': p, 'Content-Type': MIME[path.extname(p)] || 'application/octet-stream', 'Cache-Control': cache });
     res.end(body);
-  } catch (e) { res.writeHead(404); res.end('not found'); }
+  } catch (e) { head(res, 404, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('not found'); }
 }
 
 // The sprite atlas for the graphical client: every shipped sprite in source form.
@@ -75,25 +99,25 @@ http.createServer((req, res) => {
   if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/play')) { return file(res, path.join(PUB, 'play.html')); }
   if (req.method === 'GET' && u.pathname === '/classic') { return file(res, path.join(PUB, 'index.html')); }
   if (req.method === 'GET' && u.pathname === '/art.json') {
-    res.writeHead(200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'public, max-age=600' });
+    head(res, 200, { 'Content-Type': MIME['.json'], 'Cache-Control': 'public, max-age=600' });
     return res.end(JSON.stringify(atlas()));
   }
   if (req.method === 'GET' && u.pathname.startsWith('/assets/')) {
     const rel = u.pathname.slice(8).replace(/\.\.+/g, '');
-    if (!/^[\w.-]+$/.test(rel)) { res.writeHead(400); return res.end(); }
+    if (!/^[\w.-]+$/.test(rel)) { head(res, 400); return res.end(); }
     return file(res, path.join(PUB, 'assets', rel), 'no-cache');
   }
 
   if (req.method === 'GET' && u.pathname === '/out') {
     const sid = u.searchParams.get('sid') || '';
-    if (!/^[a-z0-9]{8,64}$/.test(sid)) { res.writeHead(400); res.end(); return; }
+    if (!/^[a-z0-9]{8,64}$/.test(sid)) { head(res, 400); res.end(); return; }
     const rec = web.get(sid);
-    if (rec && !rec.closed && rec.res) { res.writeHead(409); res.end(); return; } // live in another tab
+    if (rec && !rec.closed && rec.res) { head(res, 409); res.end(); return; } // live in another tab
     if (rec) {
       // resuming inside the grace window
       clearTimeout(rec.timer); rec.timer = null;
-      if (rec.ip !== ip) { give(rec.ip); if (!take(ip)) { res.writeHead(429); res.end('Too many connections.\n'); return; } rec.ip = ip; }
-    } else if (!take(ip)) { res.writeHead(429); res.end('Too many connections.\n'); return; }
+      if (rec.ip !== ip) { give(rec.ip); if (!take(ip)) { head(res, 429, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Too many connections.\n'); return; } rec.ip = ip; }
+    } else if (!take(ip)) { head(res, 429, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Too many connections.\n'); return; }
 
     const newRec = !rec;
     const CLS = '\x1b[2J\x1b[H';
@@ -101,7 +125,7 @@ http.createServer((req, res) => {
 
     // headers first, then attach the stream, and only then start the session:
     // Session writes its opening screen synchronously.
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
+    res.writeHead(200, { ...SEC, 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive', 'X-Accel-Buffering': 'no' });
     res.write('retry: 1500\n\n');
     res.write(': hi\n\n');
     cur.res = res;
@@ -145,14 +169,14 @@ http.createServer((req, res) => {
 
   if (req.method === 'POST' && u.pathname === '/in') {
     const rec = web.get(u.searchParams.get('sid'));
-    if (!rec || rec.closed) { res.writeHead(410); res.end(); return; }
+    if (!rec || rec.closed) { head(res, 410); res.end(); return; }
     let body = '';
     req.on('data', c => { body += c; if (body.length > 1024) req.destroy(); });
-    req.on('end', () => { rec.s.input(body); res.writeHead(204); res.end(); });
+    req.on('end', () => { rec.s.input(body); head(res, 204); res.end(); });
     return;
   }
 
-  res.writeHead(404);
+  head(res, 404);
   res.end();
 }).listen(HPORT, HOST, () => console.log(`web    : http://localhost:${HPORT}`));
 

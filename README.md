@@ -138,6 +138,13 @@ npm test
   (`node tests/fuzz.test.js 4 3000` for a longer run).
 - `tests/stables.test.js` covers the mounts, `tests/merc.test.js` the mercenaries.
 
+## Security
+
+No runtime dependencies, scrypt-hashed passwords, escaped output, hardening
+headers and a `0600` world file — the details, the accepted risks (telnet is
+plain text, a `?sid=` URL is a bearer token) and how to report a problem
+privately are in [SECURITY.md](SECURITY.md).
+
 ## Balance
 
 Tuned with `sim/balance-sim.js` — bots playing with the real formulas. A player who uses all 20 forest fights every day

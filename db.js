@@ -11,6 +11,7 @@ const W = { players: {}, news: [] };
 try {
   fs.mkdirSync(DIR, { recursive: true });
   Object.assign(W, JSON.parse(fs.readFileSync(FILE, 'utf8')));
+  fs.chmodSync(FILE, 0o600); // holds scrypt hashes and salts: owner-read only
 } catch (e) { /* first start: empty world */ }
 
 let timer = null;
@@ -19,7 +20,8 @@ function flush() {
   clearTimeout(timer);
   timer = null;
   try {
-    fs.writeFileSync(FILE + '.tmp', JSON.stringify(W));
+    // created 0600 before the rename, so the world is never briefly world-readable
+    fs.writeFileSync(FILE + '.tmp', JSON.stringify(W), { mode: 0o600 });
     fs.renameSync(FILE + '.tmp', FILE);
   } catch (e) {
     console.error('save failed:', e.message);
