@@ -425,7 +425,7 @@ class Session {
     ], [
       ['F', 'Dark Forest', () => this.forest()], ['H', "Healer's Hut", () => this.healer()], ['M', 'Training Hall', () => this.hall()],
       ['W', 'Weapon Shop', () => this.shop(0)], ['A', 'Armor Smith', () => this.shop(1)], ['B', 'Bank', () => this.bank()],
-      ['I', 'Inn (sleeping heroes)', () => this.inn()], ['C', 'Tavern chat', () => this.chat()], ['G', 'The Gardens', () => this.gardens()], ['Z', 'Gypsy Seer', () => this.gypsy()], ['S', 'The Stables', () => this.stables()], ['K', 'Credits', () => this.credits()], ['R', 'Mercenary Camp', () => this.camp()], ['N', 'Daily news', () => this.newsScr()],
+      ['I', 'Inn (sleeping heroes)', () => this.inn()], ['C', 'Tavern chat', () => this.chat()], ['G', 'The Gardens', () => this.gardens()], ['Z', 'Gypsy Seer', () => this.gypsy()], ['J', 'The Job Board', () => this.tasksScr()], ['P', 'Apothecary', () => this.apothecary()], ['S', 'The Stables', () => this.stables()], ['K', 'Credits', () => this.credits()], ['R', 'Mercenary Camp', () => this.camp()], ['N', 'Daily news', () => this.newsScr()],
       ['L', 'Hall of legends', () => this.fame()], ['O', 'Who is online', () => this.who()], ['Q', 'Leave the realm', () => this.quit('\nFarewell, ' + P.h + '.\n')],
     ], null, 'npc:' + who);
   }
@@ -434,6 +434,7 @@ class Session {
     const P = this.P, o = [], eff = MOD.skyEffect(MOD.sky(today()));
     if (P.ff > 0) o.push(['L', 'Look for something to kill', () => this.hunt()]);
     if (P.l >= 12) o.push(['D', 'Seek the Red Dragon', () => this.fight({ n: 'The Red Dragon', hp: DRAGON.hp, atk: DRAGON.atk, g: 0, x: 0, art: ART.dragon() }, 'dragon', () => this.dragonWin(), M => this.die(M))]);
+    o.push(['V', 'The Dark Horse Tavern', () => this.tavern()]);
     o.push(['T', 'Back to town', () => this.town()]);
     this.screen('The Dark Forest', ['The trees close in around you.', `Forest fights left today: ${col('g', P.ff)} — refills in ${left(msToMidnight())}`, P.ff < 1 ? col('d', `You are too tired to hunt. The woods refill your strength in ${left(msToMidnight())}.`) : '', ...eff.flatMap(l => wrap(l, 54)).map(l => col('d', l))], o, ART.evt('forest'));
   }
@@ -441,6 +442,7 @@ class Session {
   hunt() {
     const P = this.P;
     P.ff--;
+    MOD.tasks(P, today()).f++;
     if (Math.random() < 0.12 + MOD.sky(today()).ev) return this.event();
     const fate = P.fate; P.fate = null; // a fortune from the gypsy decides this fight
     const L = fate ? fate.L : Math.max(1, Math.min(12, P.l + R(-1, 1)));
@@ -514,6 +516,7 @@ class Session {
     ], [
       ['B', 'Talk to the bartender', () => this.bartender()],
       ['O', 'Talk to the old man', () => this.oldMan()],
+      ['W', 'Arm wrestling', () => this.armWrestle()],
       ['X', 'Exit the tavern', () => this.screen('The Dark Horse Tavern', ['You duck out of the tavern and wander into the thick', 'foliage. That strange mist revisits you, making your', 'mind buzz. The mist clears, and you find yourself again', 'where you were before. How exactly you got to the', 'tavern is not exactly clear.'], [['F', 'Back to the forest', () => this.forest()]])],
     ], ART.evt('horse'));
   }
@@ -841,6 +844,114 @@ class Session {
     this.screen('The Waterfall', lines, [['F', 'Back to the forest', () => this.forest()]], ART.evt('waterfall'));
   }
 
+  // Three chores a day, nailed to a plank board by the shrine.
+  tasksScr() {
+    const P = this.P, t = MOD.tasks(P, today()), jobs = MOD.jobs(P.l), o = [], lines = [];
+    jobs.forEach((j, i) => {
+      const v = j.val(t), done = v >= j.need, paid = (t.c & (1 << i)) !== 0;
+      lines.push(`${col('y', 'Job ' + (i + 1) + ':')} ${j.text} ${col(done ? 'g' : 'd', Math.min(v, j.need) + '/' + j.need)} ${col('d', paid ? 'paid' : fmt(j.g) + 'g, ' + fmt(j.x) + 'xp')}`);
+      if (!paid && done) o.push([String(i + 1), `Claim the pay for job ${i + 1}`, () => this.taskClaim(i)]);
+    });
+    if ((t.c & 7) === 7) lines.push('', col('g', 'All three jobs done and paid. Well worked.'));
+    o.push(['T', 'Back to town', () => this.town()]);
+    this.screen('The Job Board', lines, o, ART.evt('scroll'), 'evt:wanted');
+  }
+
+  taskClaim(i) {
+    const P = this.P, t = MOD.tasks(P, today()), j = MOD.jobs(P.l)[i];
+    if (!j || (t.c & (1 << i)) || j.val(t) < j.need) return this.tasksScr();
+    t.c |= 1 << i;
+    P.gold += j.g; P.x += j.x;
+    const all = (t.c & 7) === 7;
+    if (all) P.ff++;
+    save();
+    this.screen('The Job Board', [
+      'The keeper marks the job off with a stub of chalk',
+      'and counts out your pay.', '',
+      `You receive ${col('y', fmt(j.g))} gold and ${col('c', fmt(j.x))} experience.`,
+      all ? col('g', 'All three done: he slips you an extra forest fight.') : '',
+    ], [['T', 'Back to the board', () => this.tasksScr()], ['F', 'Back to town', () => this.town()]], ART.evt('scroll'), 'evt:wanted');
+  }
+
+  // The apothecary: three wares, all of them useful mid-fight.
+  apothecary(note) {
+    const P = this.P, inv = (P.inv = P.inv || {}), o = [];
+    MOD.POTIONS.forEach(it => {
+      const c = MOD.potionPrice(it, P.l);
+      o.push([it.k, `Buy ${it.n} (${fmt(c)} gold, have ${inv[it.id] || 0})`, () => {
+        if (P.gold < c) return this.apothecary('He wants gold, not promises.');
+        P.gold -= c; inv[it.id] = (inv[it.id] || 0) + 1; save();
+        this.apothecary(`${it.n} bought.`);
+      }]);
+    });
+    if (inv.pot) o.push(['D', `Drink a healing draught (${inv.pot})`, () => {
+      const n = Math.min(mhp(P) - P.hp, Math.round(mhp(P) * 0.5));
+      if (n <= 0) return this.apothecary('You are already whole.');
+      inv.pot--; if (!inv.pot) delete inv.pot;
+      P.hp += n; save();
+      this.apothecary(`You feel ${n} HP better.`);
+    }]);
+    if (inv.vig) o.push(['E', `Drink an elixir of vigour (${inv.vig})`, () => {
+      inv.vig--; if (!inv.vig) delete inv.vig;
+      P.ff++; save();
+      this.apothecary('You roll your shoulders. One more fight in you today.');
+    }]);
+    if (inv.whet) o.push(['S', `Hone your weapon with a whetstone (${inv.whet})`, () => {
+      inv.whet--; if (!inv.whet) delete inv.whet;
+      P.bf = { n: 'Honed edge', r: 8, atk: 1.25, def: 1, dmg: 1, on: 'Your blade is razor sharp.', off: 'Your edge dulls.' };
+      save();
+      this.apothecary('You draw the stone down the edge. It sings.');
+    }]);
+    o.push(['T', 'Back to town', () => this.town()]);
+    this.screen('The Apothecary', [
+      ...MOD.POTIONS.map(it => `${col('y', it.n)}: ${it.d}`),
+      note || '',
+    ], o, ART.npc('healer'));
+  }
+
+  // Arm wrestling: a wager, a table, and a regular who does not lose kindly.
+  armWrestle() {
+    const P = this.P, back = [['T', 'Back to the bar', () => this.tavern()]];
+    if (P.gold < 10) return this.screen('Arm Wrestling', [
+      'A scarred regular looks at your purse and grins.',
+      '"Come back when you can cover a wager," he says.',
+    ], back, ART.evt('merc3'));
+    this.screen('Arm Wrestling', [
+      'The scarred regular plants his elbow on the table.',
+      '"Any wager from 10 gold up," he says. "Winner takes it."', '',
+      `Your purse: ${col('y', fmt(P.gold))} gold. Type your bet and`,
+      'press Enter (0 to walk away).',
+    ], [], ART.evt('merc3'));
+    this.ask('Your bet (0 to walk away): ', { max: 9 }, s => {
+      const bet = parseInt(String(s).replace(/\D/g, ''), 10) || 0;
+      if (bet <= 0) return this.tavern();
+      if (bet < 10) return this.armWrestle();
+      if (bet > P.gold) return this.screen('Arm Wrestling', [
+        '"That is more gold than you are carrying," he says,',
+        'and turns back to his cup.',
+      ], back, ART.evt('merc3'));
+      this.armGo(bet);
+    });
+  }
+
+  armGo(bet) {
+    const P = this.P, r = MOD.wrestle(att(P)), back = [['T', 'Back to the bar', () => this.tavern()]];
+    let lines;
+    if (r.win) {
+      P.gold += bet;
+      lines = ['You lock hands. The table creaks, the regular grunts,',
+        'and slowly his knuckles meet the wood.',
+        `He slides ${col('y', fmt(bet))} gold across the table and calls for a drink.`];
+    } else {
+      P.gold -= bet;
+      lines = ['You lock hands. He barely shifts his weight.',
+        'Your arm goes down with a thud that rattles the glasses.',
+        `You push ${col('y', fmt(bet))} gold across the table.`];
+    }
+    save();
+    this.screen('Arm Wrestling', lines, [['A', 'Wrestle again', () => this.armWrestle()], ...back], ART.evt('merc3'));
+  }
+
   foilwenchEvent() {
     const P = this.P, price = P.l * 150, gold = fmt(price);
     this.screen('Foilwench', ['You are seeking prey in the forest when you stumble', 'across a strange hut. Ducking inside, you are met by the', 'grizzled face of a battle-hardened old woman.', '',
@@ -1042,6 +1153,15 @@ class Session {
     };
     const draw = () => {
       const o = [['A', 'Attack', () => strike(1)], ['P', 'Power strike (60% hit)', () => strike(2)]];
+      if (P.inv && P.inv.pot) o.push(['D', `Drink a healing draught (${P.inv.pot})`, () => {
+        const n = Math.min(mhp(P) - P.hp, Math.round(mhp(P) * 0.5));
+        if (n <= 0) { log.push(col('d', 'You are already at full health.')); return draw(); }
+        P.inv.pot--; if (!P.inv.pot) delete P.inv.pot;
+        P.hp += n;
+        log.push(col('g', `You drain the draught: +${n} HP.`));
+        save();
+        hit(); // and the monster gets its swing while you swallow
+      }]);
       if (kind === 'forest') o.push(['R', 'Run away', () => {
         if (Math.random() < 0.6) { this.combat = null; return this.forest(); }
         log.push('You cannot get away!');
@@ -1060,6 +1180,7 @@ class Session {
     const sky = MOD.sky(today());
     const k = M.fate ? 1.5 : 1, g = Math.round(M.g * k * sky.gold), x = Math.round(M.x * k);
     P.gold += g; P.x += x;
+    const tk = MOD.tasks(P, today()); tk.k++; tk.g += g;
     // Dag Durnick pays for one head a day, first come first served.
     const cl = W.bclaim || (W.bclaim = {}), B = this.want(P.l), mine = B.n === M.n && !cl[P.l];
     let bg = 0;

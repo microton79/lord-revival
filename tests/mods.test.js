@@ -114,5 +114,72 @@ ok('the waterfall heals a hero who has not drunk today', P.hp === B.mhp(P) && P.
 buf = ''; s.waterfallEvent();
 ok('the waterfall does nothing the second time', /drunk your fill/.test(scr()));
 
+
+// ---- daily jobs ------------------------------------------------------------
+const day = '2026-05-06';
+const p1 = { tk: { d: day, k: 2, f: 3, g: 40, c: 0 } };
+const jt = MOD.tasks(p1, day);
+ok('the tracker keeps today\'s work', jt.k === 2 && jt.f === 3 && jt.g === 40);
+const fresh = MOD.tasks(p1, '2026-05-07');
+ok('a new day resets the tracker', fresh.k === 0 && fresh.f === 0 && fresh.c === 0 && p1.tk.d === '2026-05-07');
+ok('three jobs are offered', MOD.jobs(1).length === 3 && MOD.jobs(1).every(j => j.need > 0 && j.g > 0 && j.x > 0));
+ok('job needs grow with rank', MOD.jobs(6)[0].need > MOD.jobs(1)[0].need && MOD.jobs(6)[2].need > MOD.jobs(1)[2].need);
+ok('job pay grows with rank', MOD.jobs(6)[0].g > MOD.jobs(1)[0].g);
+
+// ---- apothecary ------------------------------------------------------------
+ok('three wares on the shelf', MOD.POTIONS.length === 3 && MOD.POTIONS.every(p => p.k.length === 1 && p.c >= 20));
+ok('wares cost more at higher rank', MOD.potionPrice(MOD.POTIONS[0], 9) > MOD.potionPrice(MOD.POTIONS[0], 1));
+ok('a draught never costs less than 20', MOD.potionPrice({ c: 10 }, 1) === 20);
+
+// ---- arm wrestling ---------------------------------------------------------
+let n = 0;
+const seq = (...v) => () => v[Math.min(n++, v.length - 1)];
+n = 0; ok('a lucky grip wins', MOD.wrestle(100, seq(0.99, 0.01)).win === true);
+n = 0; ok('a weak grip loses', MOD.wrestle(100, seq(0.01, 0.99)).win === false);
+const w1 = MOD.wrestle(100, seq(0.5, 0.5));
+ok('both sides roll near the hero\'s own strength', Math.abs(w1.mine - 114.5) < 0.01 && Math.abs(w1.his - 112.5) < 0.01, `${w1.mine.toFixed(1)} vs ${w1.his.toFixed(1)}`);
+
+// ---- in game: board, apothecary, wager -------------------------------------
+P.tk = { d: today, k: 0, f: 0, g: 0, c: 0 }; P.ff = 5;
+buf = ''; s.hunt(); s.combat = null;
+ok('a forest hunt counts toward the jobs', P.tk.f === 1);
+const kg = P.tk.g;
+buf = ''; s.fwin({ n: 'Test Rat', g: 50, x: 10 });
+ok('a kill counts toward the jobs', P.tk.k === 1 && P.tk.g > kg, `kills ${P.tk.k}, ${P.tk.g} gold banked`);
+P.tk = { d: today, k: 99, f: 99, g: 9999, c: 0 };
+const g0b = P.gold;
+buf = ''; s.tasksScr(); t = scr();
+ok('the board lists three finished jobs', /Job 1:/.test(t) && /Job 2:/.test(t) && /Job 3:/.test(t) && /\[1\]/.test(t));
+buf = ''; s.taskClaim(0);
+ok('claiming a job pays out', P.gold === g0b + MOD.jobs(P.l)[0].g, `+${P.gold - g0b}`);
+ok('a job is only paid once', (() => { const b = P.gold; s.taskClaim(0); return P.gold === b; })());
+
+P.gold = 5000;
+buf = ''; s.apothecary(); t = scr();
+ok('the apothecary shows the shelf and prices', /Healing draught/.test(t) && /\[H\]/.test(t));
+const price = MOD.potionPrice(MOD.POTIONS[0], P.l);
+t = key('h');
+ok('buying a draught costs gold and stocks it', P.gold === 5000 - price && P.inv.pot === 1, 'gold ' + P.gold);
+P.hp = 10;
+t = key('d');
+ok('drinking it heals half your max HP', P.hp === 10 + Math.round(B.mhp(P) * 0.5), 'hp ' + P.hp);
+ok('the draught is gone once drunk', !P.inv.pot);
+const ff0 = P.ff;
+t = key('v'); t = key('e');
+ok('an elixir of vigour grants a forest fight', P.ff === ff0 + 1);
+t = key('w'); t = key('s');
+ok('a whetstone hones the weapon', !!P.bf && P.bf.atk === 1.25 && P.bf.r === 8);
+
+// the draught also shows up mid-fight
+P.inv.pot = 1;
+buf = ''; s.fight({ n: 'Test Rat', hp: 50, max: 50, atk: 3, g: 10, x: 5, def: 0 }, 'forest', () => {}, () => {});
+ok('a draught can be drunk in combat', /Drink a healing draught/.test(scr()));
+s.combat = null; delete P.inv.pot;
+
+const g1 = P.gold;
+buf = ''; s.armGo(100);
+ok('a wager moves the purse by exactly the bet', Math.abs(P.gold - g1) === 100, `${g1} -> ${P.gold}`);
+ok('the wager screen offers another round', /Wrestle again/.test(scr()));
+
 console.log(fails ? `\n${fails} FAILED` : '\nall mod tests passed');
 process.exit(fails ? 1 : 0);

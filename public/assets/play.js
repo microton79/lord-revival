@@ -1368,7 +1368,8 @@
     E.askInput.maxLength = a.max || 60;
     E.askInput.setAttribute('autocomplete', isPass ? 'current-password' : 'off');
     E.askInput.setAttribute('enterkeyhint', 'go');
-    E.askInput.placeholder = isPass ? '••••••' : S.chat ? 'your message' : 'your name';
+    E.askInput.placeholder = isPass ? '••••••' : S.chat ? 'your message'
+      : (/name|handle/i.test(prompt) ? 'your name' : 'type your answer');
     const isConfirm = /repeat|confirm|again/i.test(prompt);
     E.askGo.querySelector('span').textContent = isConfirm ? 'Create hero'
       : isPass ? 'Sign in'

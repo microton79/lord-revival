@@ -163,10 +163,41 @@ const RIDDLES = [
 
 const riddle = () => RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
 
+// -- daily jobs (the board by the shrine) -------------------------------------
+// Three chores a day, paid per rank. The tracker rides on the player and resets with
+// the date, so a hero who logs in at noon still sees what they did this morning.
+const tasks = (p, day) => (p.tk && p.tk.d === day) ? p.tk : (p.tk = { d: day, k: 0, f: 0, g: 0, c: 0 });
+
+const jobs = l => [
+  { text: `Bring down ${4 + l} beasts in the Dark Forest.`, need: 4 + l, val: t => t.k,
+    g: Math.round(12 * Math.pow(1.75, l - 1) * 3), x: Math.round(8 * Math.pow(2.2, l - 1) * 1.5) },
+  { text: `Take ${6 + l} forest fights before dark.`, need: 6 + l, val: t => t.f,
+    g: Math.round(12 * Math.pow(1.75, l - 1) * 1.5), x: Math.round(8 * Math.pow(2.2, l - 1) * 2) },
+  { text: `Carry ${25 * l} gold out of the forest.`, need: 25 * l, val: t => t.g,
+    g: Math.round(12 * Math.pow(1.75, l - 1) * 2), x: Math.round(8 * Math.pow(2.2, l - 1)) },
+];
+
+// -- the apothecary's shelf ---------------------------------------------------
+const POTIONS = [
+  { k: 'H', id: 'pot', n: 'Healing draught', c: 100, d: 'Half your max HP, here or mid-fight.' },
+  { k: 'V', id: 'vig', n: 'Elixir of vigour', c: 200, d: 'One more forest fight today.' },
+  { k: 'W', id: 'whet', n: 'Whetstone', c: 90, d: '+25% attack for eight rounds.' },
+];
+// He charges more as you climb: the same draught is worth more to a hero at rank 9.
+const potionPrice = (it, l) => Math.max(20, Math.round(it.c * (1 + (Math.max(1, l) - 1) * 0.12)));
+
+// -- arm wrestling in the tavern ---------------------------------------------
+// He is a village regular, not a monster: his strength tracks yours, with a thin edge
+// to the player so a night of wagers drifts slowly upward instead of draining a purse.
+const wrestle = (atk, rnd = Math.random) => {
+  const mine = atk * (0.87 + rnd() * 0.55), his = atk * (0.85 + rnd() * 0.55);
+  return { win: mine > his, mine, his };
+};
+
 module.exports = {
-  MOONS, PHASES, WEATHER, LOT, RIDDLES,
+  MOONS, PHASES, WEATHER, LOT, RIDDLES, POTIONS,
   dayNum, phaseOf, moons, weather, sky, skyLine, skyEffect,
   lottery, lotTickets, lotBuy, lotDraw,
   bounty, bloodPrice, bloodFloor, bloodOffer,
-  riddle,
+  riddle, tasks, jobs, potionPrice, wrestle,
 };
