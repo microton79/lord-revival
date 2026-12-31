@@ -179,17 +179,21 @@ function row(L, r) {
   return h + (buf ? span(cl.replace('#cursor', ''), cl.endsWith('#cursor')) + buf + '</span>' : '');
 }
 let raf = 0, fresh = false;
+// Paint first, then let the browser do the scrolling: requestAnimationFrame is
+// paused in a backgrounded tab (and throttled on phones), and a paint that waits
+// for it leaves the terminal blank until the player comes back.
 function draw() {
-  if (raf) return;
+  if (raf) cancelAnimationFrame(raf), raf = 0;
+  el.innerHTML = T.lines.map(row).join('\n');
+  // a new screen (ESC[2J) starts at its top -- art and headers stay visible --
+  // unless it is taller than the window, where the prompt at the bottom matters more.
+  const fits = document.body.scrollHeight <= (window.visualViewport && visualViewport.height || innerHeight) + 2;
+  const toTop = fresh && fits;
+  fresh = false;
   raf = requestAnimationFrame(() => {
     raf = 0;
-    el.innerHTML = T.lines.map(row).join('\n');
-    // a new screen (ESC[2J) starts at its top -- art and headers stay visible --
-    // unless it is taller than the window, where the prompt at the bottom matters more.
-    const fits = document.body.scrollHeight <= (window.visualViewport && visualViewport.height || innerHeight) + 2;
-    if (fresh && fits) { window.scrollTo(0, 0); if (zoom <= 1.001) el.scrollLeft = 0; }
+    if (toTop) { window.scrollTo(0, 0); if (zoom <= 1.001) el.scrollLeft = 0; }
     else scrollDown();
-    fresh = false;
   });
 }
 function scrollDown() {
@@ -209,17 +213,24 @@ function newSid() {
   sessionStorage.setItem('lord_sid', s);
   return s;
 }
-let running = false, tries = 0, ended = false, conflicts = 0, ac = null;
+let running = false, tries = 0, ended = false, conflicts = 0, ac = null, tok = '', stolen = false, forceNext = false;
+// a reload or a closed tab says goodbye, so the server lets go of this sid at once
+// instead of holding a dead socket that would later read as "another tab"
+window.addEventListener('pagehide', () => {
+  if (ac) ac.abort();
+  if (tok && sid && navigator.sendBeacon) {
+    try { navigator.sendBeacon('bye?sid=' + encodeURIComponent(sid), tok); } catch (e) {}
+  }
+});
 // a reload or a navigation closes the old stream; drop the socket at once so the server
 // does not keep thinking this hero is still open in another tab
-addEventListener('pagehide', () => { if (ac) ac.abort(); });
 function note(msg) { bar.textContent = msg; bar.classList.add('on'); }
 function clearNote() { bar.classList.remove('on'); }
 
 // EventSource cannot send headers, so the stream is read from fetch() directly and
 // the SSE frames are parsed here.
 async function stream(onEvent, onOpen, signal) {
-  const r = await fetch('out', { headers: { 'X-Lord-Sid': sid }, cache: 'no-store', signal });
+  const r = await fetch('out' + (forceNext ? '?force=1' : ''), { headers: { 'X-Lord-Sid': sid }, cache: 'no-store', signal });
   if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
   onOpen();
   const rd = r.body.getReader(), dec = new TextDecoder();
@@ -253,6 +264,7 @@ function connect() {
   ac = new AbortController();
   stream((ev, data) => {
     if (ev === 'bye') return byeNow();
+    if (ev === 'tok') { try { tok = JSON.parse(data); } catch (err) { tok = ''; } return; }
     let t; try { t = JSON.parse(data); } catch (err) { return; }
     if (typeof t === 'string') feed(t);
   }, () => { tries = 0; conflicts = 0; clearNote(); }, ac.signal)
@@ -260,6 +272,10 @@ function connect() {
       if (err.status === 409 && conflicts < 2) {
         // almost always a reload whose previous connection the server has not reaped yet
         conflicts++; note('reconnecting…'); setTimeout(connect, 600); return;
+      }
+      if (err.status === 409 && !stolen) {
+        // still held: take the hero back once rather than stranding this page
+        stolen = true; forceNext = true; note('taking over…'); setTimeout(connect, 400); return;
       }
       if (err.status === 409) { note('that hero is open in another tab'); ended = true; }
       else if (err.status === 429) note('the realm is full · try again in a minute');

@@ -4,6 +4,7 @@ data/world*.json
 data/.tmp-*
 *.bak
 *.bak.*
+*.bak-*
 
 # server logs
 *.log

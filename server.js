@@ -94,14 +94,29 @@ http.createServer((req, res) => {
     // a socket the browser has already dropped is not "another tab" — a reload or a
     // navigation closes the old stream fractions of a second before the new request
     const live = rec && !rec.closed && rec.res && !rec.res.destroyed && !rec.res.writableEnded;
-    if (live) { head(res, 409); res.end(); return; } // genuinely open elsewhere
+    const force = u.searchParams.get('force') === '1';
+    if (live && !force) { head(res, 409); res.end(); return; } // genuinely open elsewhere
+    if (live) {
+      // the player asked to take the hero back (typically a proxy still holding a
+      // dead socket after a reload): retire the old stream and carry on here
+      try {
+        rec.res.write('data: ' + JSON.stringify('\nThis hero carried on in another tab.\n') + '\n\n');
+        rec.res.end();
+      } catch (e) {}
+      rec.res = null;
+    }
     if (rec) {
       // resuming inside the grace window
       clearTimeout(rec.timer); rec.timer = null;
       if (rec.ip !== ip) { give(rec.ip); if (!take(ip)) { head(res, 429, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Too many connections.\n'); return; } rec.ip = ip; }
     } else if (!take(ip)) { head(res, 429, { 'Content-Type': 'text/plain; charset=utf-8' }); res.end('Too many connections.\n'); return; }
 
-    const newRec = !rec;
+    // a record with nothing to repaint is a husk (its session died while a proxy held
+    // the socket): start over instead of attaching a page to an empty stream
+    const husk = rec && !rec.buf && !rec.ui && !rec.chat && (!rec.s || rec.s.closed);
+    const newRec = !rec || husk;
+    if (husk && rec.s) { try { rec.s.close(); } catch (e) {} }
+    if (husk) { rec.closed = false; rec.buf = ''; rec.ui = null; rec.chat = null; }
     const CLS = '\x1b[2J\x1b[H';
     const cur = rec || { s: null, ip, res: null, timer: null, closed: false, buf: '', ui: null };
 
@@ -111,6 +126,9 @@ http.createServer((req, res) => {
     res.write('retry: 1500\n\n');
     res.write(': hi\n\n');
     cur.res = res;
+    // a token so a page that is leaving can release exactly its own stream
+    cur.tok = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    res.write('event: tok\ndata: ' + JSON.stringify(cur.tok) + '\n\n');
 
     if (newRec) {
       cur.s = new Session(
@@ -128,6 +146,10 @@ http.createServer((req, res) => {
         // structured feed for the graphical client (public/play.html)
         o => {
           if (o.t === 'screen' || o.t === 'ask') cur.ui = o;
+          // the chat room is not a repaintable screen: remember it so a reloaded page
+          // rejoins the conversation instead of falling back to a bare prompt
+          if (o.t === 'chat') cur.chat = o;
+          else if (o.t === 'screen') cur.chat = null;
           const r = cur.res;
           if (r && !r.writableEnded) r.write('event: ui\ndata: ' + JSON.stringify(o) + '\n\n');
         },
@@ -138,6 +160,8 @@ http.createServer((req, res) => {
       // repaint what we left: raw terminal bytes for the 78-column client, the
       // structured screen for the graphical one (each ignores the other)
       if (cur.buf) res.write('data: ' + JSON.stringify(CLS + cur.buf) + '\n\n');
+      const chatEv = (cur.s && cur.s.chatReplay) ? cur.s.chatReplay() : cur.chat;
+      if (chatEv) res.write('event: ui\ndata: ' + JSON.stringify(chatEv) + '\n\n');
       if (cur.ui) res.write('event: ui\ndata: ' + JSON.stringify(cur.ui) + '\n\n');
     }
     const ping = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 15000);
@@ -147,6 +171,27 @@ http.createServer((req, res) => {
       cur.res = null;
       if (cur.closed) { give(cur.ip); web.delete(sid); return; }
       cur.timer = setTimeout(() => { give(cur.ip); try { cur.s.close(); } catch (e) {} web.delete(sid); }, GRACE);
+    });
+    return;
+  }
+
+  // A page that is being closed releases its own stream, so the next visit is not
+  // refused as "another tab" by a socket a proxy is still holding open.  sendBeacon
+  // cannot set headers, so the session id rides in the query; the token proves the
+  // call belongs to the stream that is being given up.
+  if (req.method === 'POST' && u.pathname === '/bye') {
+    const q = String(u.searchParams.get('sid') || '');
+    const sid = /^[a-z0-9]{8,64}$/.test(q) ? q : '';
+    const rec = sid && web.get(sid);
+    let body = '';
+    req.on('data', c => { body += c; if (body.length > 256) req.destroy(); });
+    req.on('end', () => {
+      head(res, 204); res.end();
+      if (!rec || !rec.res) return;
+      if (body.trim() && rec.tok && body.trim() !== rec.tok) return; // a late goodbye
+      try { rec.res.write('event: bye\ndata: 1\n\n'); rec.res.end(); } catch (e) {}
+      rec.res = null;
+      if (rec.closed) { give(rec.ip); web.delete(sid); }
     });
     return;
   }

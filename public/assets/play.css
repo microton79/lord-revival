@@ -36,7 +36,7 @@ body{
 
 #ui{position:fixed;inset:0;z-index:3;display:grid;grid-template-rows:auto 1fr;
   padding:18px clamp(16px,2.4vw,34px) 18px;gap:10px}
-#hud{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px}
+#hud{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:40px;min-width:0}
 .brand{display:flex;align-items:baseline;gap:10px;letter-spacing:.34em;text-transform:uppercase}
 .brand .mark{font-size:15px;color:var(--gold);text-shadow:0 0 22px rgba(233,200,119,.45)}
 .brand .sub{font-size:10px;color:var(--dim);letter-spacing:.42em}
@@ -45,7 +45,10 @@ body{
 .chip{display:flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;
   border:1px solid rgba(255,255,255,.08);background:rgba(9,8,14,.45);backdrop-filter:blur(6px)}
 .chip b{color:var(--parch);font-weight:600;letter-spacing:.02em}
-.chip .lbl{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:#7e7796}
+.chip .lbl{font-size:9.5px;letter-spacing:.22em;text-transform:uppercase;color:#948ca8}
+/* the forest chip carries a live refill countdown, anchored to the server's midnight */
+.chip .rst{font-size:10px;letter-spacing:.03em;color:#8e86a4;font-variant-numeric:tabular-nums}
+.chip .rst.ready{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:#7ee0a4}
 .hpbar{position:relative;width:104px;height:6px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
 .hpbar i{position:absolute;inset:0;width:100%;border-radius:99px;
   background:linear-gradient(90deg,#3f9c62,#7ee0a4);transition:width .45s ease, background .3s}
@@ -76,9 +79,11 @@ h1#title{margin:0 0 4px;font-weight:600;font-size:clamp(22px,2.4vw,31px);line-he
 
 .prose{overflow:auto;font-size:14.5px;line-height:1.6;color:#ded4c4;white-space:pre-wrap;
   flex:1 1 auto;min-height:52px;max-height:min(46vh,380px);padding-right:6px;
-  scrollbar-width:thin;scrollbar-color:rgba(233,200,119,.3) transparent;
-  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 22px),transparent 100%);
-          mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 22px),transparent 100%)}
+  scrollbar-width:thin;scrollbar-color:rgba(233,200,119,.3) transparent}
+/* Only fade the prose edge while there is more text below it: an unconditional
+   mask killed the last line, and in a chat room that is always the newest line. */
+.prose.more{-webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 18px),rgba(0,0,0,.7) 100%);
+        mask-image:linear-gradient(180deg,#000 calc(100% - 18px),rgba(0,0,0,.7) 100%)}
 .prose::-webkit-scrollbar{width:6px}
 .prose::-webkit-scrollbar-thumb{background:rgba(233,200,119,.25);border-radius:99px}
 .prose .r{color:#ef8f86}
@@ -86,17 +91,49 @@ h1#title{margin:0 0 4px;font-weight:600;font-size:clamp(22px,2.4vw,31px);line-he
 .prose .y{color:var(--gold)}
 .prose .hi{color:#fff6e2;font-weight:600}
 .prose .quiet{color:#8e86a6}
+/* chat rooms: a log that grows downward instead of a paragraph that is repainted */
+.prose .chatlog{display:flex;flex-direction:column;gap:3px}
+.prose .chatlog div{animation:chatin .18s ease-out}
+.prose .chatlog .quiet{color:#8e86a6;font-style:italic}
+.prose .chatlog .mine{color:#8fe0ae}
+@keyframes chatin{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
 
 .pinner.manymenu .prose{flex:0 1 auto;max-height:min(30vh,240px)}
 
-/* content fades instead of being sliced mid-row when the panel scrolls */
-.pinner.more{mask-image:linear-gradient(180deg,#000 calc(100% - 30px),transparent 100%);
-  -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 30px),transparent 100%)}
+/* The town square carries 17 options.  play.js measures the panel after every paint
+   and adds .dense, then .denser, until the whole screen fits without scrolling — the
+   hero's own numbers live at the top of .prose, so squeezing the boxes is what buys
+   them room back instead of making the player scroll for both. */
+.pinner.dense .opts{gap:6px;margin-top:10px}
+.pinner.dense .opt{padding:6px 9px;font-size:12.6px}
+.pinner.dense .opt .key{min-width:22px;height:22px;font-size:11.5px}
+.pinner.dense .prose{max-height:min(24vh,180px)}
+.pinner.dense .rule{margin:10px 0 11px}
+.pinner.denser .opts{gap:5px;margin-top:8px}
+.pinner.denser .opt{padding:5px 8px;font-size:12.2px;border-radius:9px}
+.pinner.denser .opt .key{min-width:20px;height:20px;font-size:11px;border-radius:6px}
+.pinner.denser .prose{max-height:min(19vh,140px);min-height:64px}
+.pinner.denser .rule{margin:8px 0 9px}
+.pinner.denser h1#title{font-size:clamp(19px,2vw,25px)}
+.pinner.denser .kicker{margin-bottom:5px}
+.pinner.denser .ttl{padding-bottom:0}
+/* a tall menu may use more of the screen, the HUD row above it stays put */
+#panel.manymenu{max-height:calc(100vh - 86px)}
+.pinner.nohint .hint{display:none}
+/* very short screens (small phones in landscape, tiny windows): still no scrolling */
+.pinner.nohint .opt{padding:4px 8px;font-size:11.8px}
+.pinner.nohint .opts{gap:4px;margin-top:7px}
+.pinner.nohint .prose{min-height:0;max-height:min(15vh,90px)}
+.pinner.nohint .rule{margin:6px 0 7px}
 
-.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(142px,1fr));gap:8px;margin-top:14px;flex:0 0 auto}
+/* content fades instead of being sliced mid-row when the panel scrolls */
+.pinner.more{mask-image:linear-gradient(180deg,#000 calc(100% - 12px),rgba(0,0,0,.78) 100%);
+  -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 12px),rgba(0,0,0,.78) 100%)}
+
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:7px;margin-top:12px;flex:0 0 auto}
 .opts.one{grid-template-columns:1fr}
-.opt{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:11px;cursor:pointer;
-  border:1px solid rgba(233,200,119,.14);text-align:left;font:inherit;font-size:13.5px;color:#efe6d4;
+.opt{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:11px;cursor:pointer;
+  border:1px solid rgba(233,200,119,.14);text-align:left;font:inherit;font-size:13px;color:#efe6d4;
   background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.012));
   transition:transform .16s ease,border-color .16s,box-shadow .16s,background .16s}
 .opt:hover,.opt:focus-visible{outline:none;transform:translateY(-1px);border-color:rgba(233,200,119,.5);
@@ -124,7 +161,7 @@ h1#title{margin:0 0 4px;font-weight:600;font-size:clamp(22px,2.4vw,31px);line-he
   outline:none;color:#fff6e2;font:inherit;font-size:17px;letter-spacing:.05em;
   padding:11px 13px;line-height:1.25;caret-color:var(--gold);
   box-shadow:inset 0 1px 2px rgba(0,0,0,.5);transition:border-color .2s ease,background .2s ease}
-.ask input::placeholder{color:rgba(237,228,210,.28)}
+.ask input::placeholder{color:rgba(237,228,210,.55)}
 .ask input:focus{border-color:rgba(233,200,119,.45);background:rgba(0,0,0,.5)!important}
 /* the browser's own autofill paint is bright white — keep the field dark */
 .ask input:-webkit-autofill,.ask input:-webkit-autofill:hover,.ask input:-webkit-autofill:focus{
@@ -147,7 +184,7 @@ h1#title{margin:0 0 4px;font-weight:600;font-size:clamp(22px,2.4vw,31px);line-he
 .ask.hidden{display:none}
 
 .hint{margin-top:14px;padding-top:10px;border-top:1px solid rgba(255,255,255,.05);
-  font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#726b88}
+  font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#9c93b4}
 
 #toasts{position:fixed;left:clamp(16px,2.4vw,34px);bottom:22px;z-index:4;display:flex;flex-direction:column;gap:8px;max-width:min(440px,46vw)}
 .toast{padding:9px 14px;border-radius:11px;font-size:13.5px;color:#e9e0cf;
@@ -156,15 +193,33 @@ h1#title{margin:0 0 4px;font-weight:600;font-size:clamp(22px,2.4vw,31px);line-he
 @keyframes tin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 
 .badge{position:fixed;right:12px;bottom:10px;z-index:4;font-size:10px;letter-spacing:.2em;
-  text-transform:uppercase;color:#6b6484}
-.badge.ok{color:#5f8f74}
-.badge.bad{color:#b3554c}
+  text-transform:uppercase;color:#938ba8}
+.badge.ok{color:#79b392}
+.badge.bad{color:#e0837a}
+
+/* the speaker: sits above the status line, stays reachable on a phone, never steals a key */
+.snd{position:fixed;right:14px;top:64px;z-index:4;display:grid;place-items:center;
+  width:34px;height:34px;padding:0;border-radius:50%;cursor:pointer;
+  font:16px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#ded5ea;
+  background:rgba(12,11,20,.82);border:1px solid rgba(233,200,119,.3);
+  -webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);
+  opacity:.82;transition:opacity .18s,color .18s,border-color .18s;
+  -webkit-tap-highlight-color:transparent}
+.snd:hover,.snd:focus-visible{opacity:1;color:#ede4d2;border-color:rgba(233,200,119,.4);outline:none}
+.snd.off{color:#7b7390}
+.snd.off:hover,.snd.off:focus-visible{color:#a9a0bb}
+.snd.off:after{content:'';position:absolute;inset:6px;height:1px;margin:auto 0;
+  background:currentColor;transform:rotate(-40deg)}
+@media (prefers-reduced-motion:reduce){.snd{transition:none}}
+@media (pointer:coarse){.snd{width:40px;height:40px;font-size:16px;opacity:.72}}
+body.guest .snd{top:16px}                 /* no HUD on the gate, so the corner is free */
 
 @media (max-width:900px){
   #ui{padding:12px 12px calc(12px + env(safe-area-inset-bottom))}
   #main{grid-template-columns:1fr;align-items:end;gap:0}
   .spacer{display:none}
   #panel{max-height:min(64vh,620px)}
+  #panel.manymenu{max-height:min(80vh,700px)}
   .pinner{padding:18px 16px 12px}
   .prose{max-height:26vh;font-size:14.5px}
   .opts{min-height:0}
@@ -187,11 +242,15 @@ h1#title{margin:0 0 4px;font-weight:600;font-size:clamp(22px,2.4vw,31px);line-he
   #stage svg{width:100%;height:100%}
   #shade{background:linear-gradient(180deg,rgba(4,4,9,.10) 0%,rgba(4,4,9,.04) 38%,rgba(4,4,9,.72) 74%,rgba(4,4,9,.93) 100%)}
   #panel{max-height:52vh;margin-top:12px}
+  #panel.manymenu{max-height:min(72vh,680px)}
   #hud{align-items:center;gap:8px;min-height:32px}
-  .stats{flex-wrap:nowrap;gap:5px;font-size:10px;overflow:hidden}
-  .chip{padding:3px 7px;gap:5px;background:rgba(9,8,14,.55)}
+  .stats{flex-wrap:nowrap;gap:5px;font-size:10px;overflow:hidden;min-width:0}
+  .chip{padding:3px 6px;gap:4px;background:rgba(9,8,14,.55)}
   .chip .lbl{font-size:8px;letter-spacing:.12em}
-  .chip:nth-child(n+4){display:none}
+  .chip:nth-child(n+5){display:none}
+  .chip .rst{font-size:8.5px;letter-spacing:0}
+  /* the refill countdown must not push the fourth chip out of a 360px row */
+  .hpbar{width:52px}
   .prose{max-height:20vh;font-size:14px}
   .pinner{padding:16px 15px 12px}
 }
@@ -391,7 +450,7 @@ body.guest .subtitle:before,body.guest .subtitle:after{content:'';height:1px;fle
   background:linear-gradient(90deg,rgba(233,200,119,0),rgba(233,200,119,.42),rgba(233,200,119,0))}
 body.guest .kicker{color:rgba(233,200,119,.42)}
 body.guest .prose{font-size:14px;color:#b6adc6}
-body.guest .hint{color:#7d7693;text-align:center;letter-spacing:.14em}
+body.guest .hint{color:#9c93b4;text-align:center;letter-spacing:.14em}
 body.guest .ask{margin-top:20px}
 body.guest #opts{grid-template-columns:repeat(auto-fit,minmax(120px,1fr))}
 @media (max-aspect-ratio: 4/5){

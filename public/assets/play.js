@@ -11,13 +11,68 @@
     opts: $('#opts'), askWrap: $('#askWrap'), askInput: $('#askInput'), askPrompt: $('#askPrompt'),
     askForm: $('#askWrap'), askGo: $('#askGo'), askNote: $('#askNote'), subtitle: $('#subtitle'),
     hud: $('#hudStats'), hint: $('#hint'), toasts: $('#toasts'), badge: $('#badge'), panel: $('#panel'),
-    face: $('#face'), pinner: $('.pinner'),
+    face: $('#face'), pinner: $('.pinner'), snd: $('#snd'),
   };
 
   const S = {
     mode: 'boot', screen: null, art: null, stats: null, opts: [],
     boot: [], ask: null, scene: null, mon: null, online: 0, connected: false, queue: [],
+    rstAt: 0, rstDone: false, prevTitle: null,
   };
+
+  // ---------------------------------------------------------------- sound
+  // The score is synthesised at runtime (assets/audio.js), so nothing is fetched and the
+  // CSP never sees a media host.  One tune, seven rooms: each mood is the same melody at
+  // its own tempo and register — a tavern is a brisk lute, the graveyard a slow bell.
+  const AU = window.LORDAudio || null;
+  const MOOD_OF = {
+    gate: 'gate', town: 'town', board: 'town', forge: 'town', temple: 'town', vault: 'town',
+    forest: 'forest', tavern: 'tavern', inn: 'tavern', arena: 'tavern',
+    graveyard: 'graveyard', lair: 'lair',
+  };
+  const moodFor = id => MOOD_OF[id] || 'town';
+
+  function sfx(name) { if (AU && AU.on()) AU.sfx(name); }
+  function mood(id) { if (AU) AU.music(id); }
+
+  // Autoplay policy: the first gesture anywhere is the unlock — which is exactly the
+  // "press a key, or click an option" the hint already asks for.
+  function audioKick() { if (AU) AU.unlock(); paintSnd(); }
+
+  function paintSnd() {
+    const b = E.snd;
+    if (!b) return;
+    const on = AU ? AU.on() : false;
+    b.classList.toggle('off', !on);
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.setAttribute('aria-label', on ? 'Music on' : 'Music muted');
+    b.title = AU ? (on ? 'Music on — click to mute' : 'Music muted — click to play')
+                 : 'This browser cannot play the score';
+    b.hidden = !AU;
+  }
+
+  function toggleSnd() {
+    if (!AU) return;
+    AU.unlock();
+    // Muting swallows its own confirmation, so click first on the way out; coming back
+    // in, the click lands a beat later, once the master gain is up.
+    if (AU.on()) { sfx('click'); AU.toggle(); }
+    else { AU.toggle(); setTimeout(() => sfx('click'), 260); }
+    paintSnd();
+    toast(AU.on() ? 'Music on' : 'Music muted');
+  }
+
+  // Gold, a new level, the last hit point leaving, a wound closing: the numbers worth a sting.
+  function audioStats(prev, next) {
+    if (!prev || !next) return;
+    if (Number(next.hp) <= 0 && Number(prev.hp) > 0) { sfx('death'); return; }
+    if (Number(next.l) > Number(prev.l)) sfx('level');
+    const dGold = Number(next.gold) - Number(prev.gold);
+    const dHp = Number(next.hp) - Number(prev.hp);
+    if (dGold) sfx('coin');                       // loot, a sale, or a purchase
+    if (dHp > 0 && dGold <= 0 && Number(prev.hp) > 0) sfx('heal');
+
+  }
 
   // ---------------------------------------------------------------- utilities
   const hash = str => { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -937,6 +992,7 @@
   }
 
   function setScene(id, title, art) {
+    if (id) mood(moodFor(id));               // the room sets the tune; a fight overrides it
     if (S.scene === id) return;
     S.scene = id;
     const build = SCENES[id] || SCENES.town;
@@ -957,6 +1013,28 @@
     return `<div class="chip"><span class="lbl">${label}</span><b>${value}</b>${extra}</div>`;
   }
 
+  // --- forest-fight refill countdown -------------------------------------------
+  // Each screen carries the milliseconds left until local midnight, and the anchor is
+  // taken from the moment the message arrived — a device clock that is minutes off
+  // still counts down to the right moment.
+  function rstText() {
+    if (!S.rstAt) return '';
+    const ms = S.rstAt - Date.now();
+    if (ms <= 0) return 'ready';
+    const m = Math.ceil(ms / 60000);
+    const long = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+    // phones get the short form: the chip row has no room for the word "in"
+    return window.matchMedia('(max-width: 520px)').matches
+      ? '·' + long.replace(' ', '') : `in ${long}`;
+  }
+
+  function paintRst() {
+    const el = document.getElementById('ffrst');
+    const over = S.rstAt > 0 && S.rstAt <= Date.now();
+    if (el) { el.textContent = rstText(); el.classList.toggle('ready', over); }
+    if (over && !S.rstDone) { S.rstDone = true; toast('Forest fights restored.'); }
+  }
+
   function renderHUD() {
     const s = S.stats;
     if (!s) { E.hud.innerHTML = S.online ? chip('online', S.online) : ''; return; }
@@ -968,8 +1046,9 @@
         <span class="hpbar ${cls}"><i style="width:${pct}%"></i></span></div>` +
       chip('gold', Number(s.gold).toLocaleString('en-US')) +
       (s.bank ? chip('bank', Number(s.bank).toLocaleString('en-US')) : '') +
-      chip('forest', s.ff) + chip('pvp', s.pf) +
+      chip('forest', s.ff, `<span class="rst" id="ffrst">${rstText()}</span>`) + chip('pvp', s.pf) +
       (S.online ? chip('online', S.online) : '');
+    paintRst();
   }
 
   // Screens that pair a sprite with text on the left (the character sheet, NPC
@@ -1005,6 +1084,7 @@
     }).join('');
     E.prose.innerHTML = (bars && bars.length ? paintBars(bars) : '') + out;
     E.prose.scrollTop = 0;
+    proseMore();
   }
 
   function paintBars(bars) {
@@ -1031,7 +1111,9 @@
     });
     E.opts.classList.toggle('one', opts.length === 1);
     // busy screens (the town square) get a denser prose block so the menu has room
-    E.pinner.classList.toggle('manymenu', opts.length >= 8);
+    const many = opts.length >= 8;
+    E.pinner.classList.toggle('manymenu', many);
+    E.panel.classList.toggle('manymenu', many);
   }
 
   // The pinner scrolls when a screen is taller than the panel (the town square's 17
@@ -1044,20 +1126,67 @@
     el.classList.toggle('more', more);
   }
 
+  // Same idea one level in: the prose box is its own scroller, so it decides for
+  // itself whether anything is cut off at its bottom edge.
+  function proseMore() {
+    const el = E.prose;
+    if (!el) return;
+    const room = el.scrollHeight - el.clientHeight;
+    const more = room > 4 && el.scrollTop + el.clientHeight < el.scrollHeight - 6;
+    el.classList.toggle('more', more);
+  }
+
+  // The town square lists 17 options and also carries the hero's numbers at the top of
+  // the prose, so at shorter viewports it used to need two separate scrolls. Measure the
+  // panel after paint and tighten the menu a tier at a time until everything is on screen.
+  function fitPanel() {
+    const pin = E.pinner, panel = E.panel;
+    if (!pin || !panel) return;
+    pin.classList.remove('dense', 'denser', 'nohint');
+    const over = () => pin.scrollHeight - pin.clientHeight > 2;
+    if (!over()) return;                       // fits as is
+    pin.classList.add('dense');
+    if (!over()) return;
+    pin.classList.add('denser');
+    if (!over()) return;
+    // last resort: the "press a key" footer is decoration, the menu itself isn't
+    pin.classList.add('nohint');
+  }
+
   function setKicker(txt) { E.kicker.textContent = txt; }
 
   function renderScreen(scr) {
     window.__scr = scr;
+    S.chat = null;                          // a painted screen replaces the chat log
+    const prevStats = S.stats;
+    const prevArt = S.art;
     S.screen = scr; S.art = scr.art; S.stats = scr.stats || S.stats;
     S.online = scr.online || S.online;
     S.opts = scr.opts || [];
+    if (scr.stats && typeof scr.stats.rst === 'number') { S.rstAt = Date.now() + scr.stats.rst; S.rstDone = false; }
     S.mode = S.ask ? 'line' : 'key';
     if (scr.stats) document.body.classList.remove('guest');
     // In a fight the room stays behind: pickScene only knows rooms, and a monster key
-    // would otherwise snap the backdrop back to town mid-forest.
+    // would otherwise snap the backdrop back to town mid-forest.  Victory and defeat are
+    // still standing in that room, so they keep its tune instead of falling back to town.
     const inFight = !!(scr.art && (/^(mon|cr):/.test(scr.art) || scr.art === 'dragon' || scr.art === 'dragonDead'));
-    const kind = inFight ? (S.scene || 'forest') : pickScene(scr.title, scr.art);
+    if (inFight) S.fightRoom = S.scene || S.fightRoom || 'forest';
+    const outcome = !inFight && /^(victory|defeat|slain|felled|the dragon)/i.test(String(scr.title || '').trim());
+    const kind = inFight ? (S.scene || 'forest')
+      : outcome ? (S.fightRoom || S.scene || 'forest')
+      : pickScene(scr.title, scr.art);
     setScene(kind, scr.title, scr.art);
+    mood(inFight ? 'combat' : moodFor(kind || S.scene));
+    audioStats(prevStats, scr.stats);
+    // A new room is a page turn; a fight won is a short fanfare.  Combat rounds keep the
+    // monster's title, so the page sound never machine-guns through a battle.
+    const wasFight = !!(prevArt && (/^(mon|cr):/.test(prevArt) || prevArt === 'dragon'));
+    const newRoom = !!scr.title && scr.title !== S.prevTitle;
+    S.prevTitle = scr.title;
+    const dead = !!(S.stats && Number(S.stats.hp) <= 0);
+    if (inFight && !wasFight) sfx('foe');
+    else if (!inFight && !outcome && newRoom) sfx('page');
+    else if (wasFight && !inFight && outcome && !dead) sfx('win');
     setFace(scr.art);
     const mk = scr.art && (/^(mon|cr):/.test(scr.art) || scr.art === 'dragon' || scr.art === 'dragonDead') ? scr.art : null;
     setMonster(mk, scr.title, (S.stats && S.stats.l) || 1);
@@ -1068,7 +1197,9 @@
     paintProse(scr.lines || [], scr.bars);
     paintOptions(S.opts);
     E.pinner.scrollTop = 0;                 // a new screen starts at its top
-    moreBelow(); if (window.requestAnimationFrame) requestAnimationFrame(moreBelow);
+    fitPanel();
+    moreBelow(); proseMore();
+    if (window.requestAnimationFrame) requestAnimationFrame(() => { fitPanel(); moreBelow(); proseMore(); });
     if (S.ask && !scr.stats) {
       // a login repaint must never swallow the prompt being typed into
       E.askWrap.classList.remove('hidden');
@@ -1109,6 +1240,7 @@
   function monLayer() { return document.querySelector('.monlayer'); }
 
   function strike(dmg) {
+    sfx('hit');
     const d = monLayer();
     if (!d) return;
     const sp = d.querySelector('.msprite');
@@ -1129,6 +1261,7 @@
   }
 
   function hurt() {
+    sfx('hurt');
     const v = document.createElement('div');
     v.className = 'hurtveil';
     document.body.appendChild(v);
@@ -1179,6 +1312,47 @@
   const NAME_INVITE = '<div class="invite">Name your hero, or speak a name you have carried before.' +
     '<br><span>Two to sixteen letters, digits or underscores.</span></div>';
 
+  // ---- the chat rooms ---------------------------------------------------------
+  // The terminal splices chat lines into the prompt, which does not translate to a
+  // painted panel: your own line was never echoed and everyone else's flashed past as
+  // a toast.  The server now sends the room as a log, so the client keeps it on screen.
+  function renderChat(m) {
+    S.mode = 'line';
+    S.chat = { room: m.room, lines: [] };
+    E.title.textContent = m.title || 'Chat';
+    setKicker(m.room === 'gardens' ? 'The gardens' : m.room === 'shades' ? 'A seance' : 'The tavern');
+    setScene(m.room === 'tavern' ? 'tavern' : null);
+    mood(m.room === 'tavern' ? 'tavern' : 'graveyard');   // gardens and seances are quiet rooms
+    setMonster(null); setFace(null);
+    E.prose.innerHTML = '<div class="chatlog"></div>';
+    E.opts.innerHTML = '';
+    (m.lines || []).forEach(chatLine);
+    E.hint.textContent = 'Say something. An empty line leaves the chat.';
+    renderHUD();
+  }
+
+  let lastChatPing = 0;
+  function chatLine(text) {
+    if (!S.chat) { toast(text); return; }
+    const log = E.prose.querySelector('.chatlog');
+    if (!log) return;
+    const d = document.createElement('div');
+    const t = String(text || '');
+    d.textContent = t;
+    if (/^\*/.test(t)) d.className = 'quiet';
+    else if (/^You:/.test(t)) d.className = 'mine';
+    else {
+      // somebody spoke: a soft two-note ping, but never more than one per breath
+      const now = Date.now();
+      if (now - lastChatPing > 1200) { lastChatPing = now; sfx('chat'); }
+    }
+    log.appendChild(d);
+    S.chat.lines.push(t);
+    if (S.chat.lines.length > 160) { S.chat.lines.shift(); log.firstChild && log.firstChild.remove(); }
+    E.prose.scrollTop = E.prose.scrollHeight;
+    proseMore();
+  }
+
   function applyAsk(a) {
     S.mode = 'line';
     const prompt = (a.prompt || '').replace(/:\s*$/, '').trim() || 'Enter';
@@ -1191,7 +1365,7 @@
     E.askInput.maxLength = a.max || 60;
     E.askInput.setAttribute('autocomplete', isPass ? 'current-password' : 'off');
     E.askInput.setAttribute('enterkeyhint', 'go');
-    E.askInput.placeholder = isPass ? '••••••' : 'your name';
+    E.askInput.placeholder = isPass ? '••••••' : S.chat ? 'your message' : 'your name';
     const isConfirm = /repeat|confirm|again/i.test(prompt);
     E.askGo.querySelector('span').textContent = isConfirm ? 'Create hero'
       : isPass ? 'Sign in'
@@ -1215,7 +1389,8 @@
     document.body.classList.toggle('guest', !S.stats);
     E.opts.innerHTML = '';
     E.hint.textContent = isConfirm ? 'Press Enter to create the hero.'
-      : isPass ? 'Press Enter to sign in.' : 'Press Enter to continue.';
+      : isPass ? 'Press Enter to sign in.'
+      : S.chat ? 'Say something. An empty line leaves the chat.' : 'Press Enter to continue.';
     // a keyboard that never shows up on a phone is a dead end: focus and reveal
     requestAnimationFrame(() => {
       E.askInput.focus({ preventScroll: true });
@@ -1226,7 +1401,9 @@
   // one submit path for the button, the form's Enter and the document handler
   function submitAsk() {
     const v = E.askInput.value;
-    if (!v.trim()) { askNote('Type something first.'); E.askInput.focus(); return; }
+    // in a chat room the empty line is the way out, so let it through
+    if (!v.trim() && !S.chat) { askNote('Type something first.'); E.askInput.focus(); return; }
+    sfx('click');
     if (S.ask && !S.ask.secret) S.lastName = v.trim();
     E.askInput.value = '';
     E.askNote.hidden = true; S.noteFor = null;
@@ -1266,7 +1443,7 @@
     return fetch('in', { method: 'POST', headers: { 'X-Lord-Sid': sid }, body, keepalive: true })
       .catch(() => { toast('Network hiccup — try that again.'); });
   }
-  function sendKey(k) { if (!S.connected) { S.queue.push(k); setBadge('connecting…', ''); return; } lunge(); post(k); }
+  function sendKey(k) { if (!S.connected) { S.queue.push(k); setBadge('connecting…', ''); return; } sfx('click'); lunge(); post(k); }
   function sendLine(text) {
     if (!S.connected) {
       // typed before the stream opened: hold it instead of silently dropping it
@@ -1288,6 +1465,8 @@
   function onUi(m) {
     (window.__ui = window.__ui || []).push(m.t + (m.title ? ':' + m.title : ''));
     if (m.t === 'screen') renderScreen(m);
+    else if (m.t === 'chat') renderChat(m);
+    else if (m.t === 'chatline') chatLine(m.line);
     else if (m.t === 'text') {
       // The server still mirrors every screen to the terminal as ANSI text.  The
       // screen itself already arrived as a structured event, so only keep the short
@@ -1315,7 +1494,7 @@
 
   // EventSource cannot send a header, so the stream is read straight from fetch().
   async function stream(onEvent, onOpen, signal) {
-    const r = await fetch('out', { headers: { 'X-Lord-Sid': sid }, cache: 'no-store', signal });
+    const r = await fetch('out' + (forceNext ? '?force=1' : ''), { headers: { 'X-Lord-Sid': sid }, cache: 'no-store', signal });
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
     onOpen();
     const rd = r.body.getReader(), dec = new TextDecoder();
@@ -1337,15 +1516,22 @@
     }
   }
 
-  let running = false, tries = 0, ended = false, conflicts = 0, ac = null;
+  let running = false, tries = 0, ended = false, conflicts = 0, ac = null, tok = '', stolen = false, forceNext = false;
   // a reload or a navigation closes the old stream; drop the socket immediately so the
-  // server does not think this hero is still open in another tab
-  window.addEventListener('pagehide', () => { if (ac) ac.abort(); });
+  // server does not think this hero is still open in another tab, and say goodbye out of
+  // band as well — a proxy can keep the half-closed socket alive for minutes
+  window.addEventListener('pagehide', () => {
+    if (ac) ac.abort();
+    if (tok && sid && navigator.sendBeacon) {
+      try { navigator.sendBeacon('bye?sid=' + encodeURIComponent(sid), tok); } catch (e) {}
+    }
+  });
   function connect() {
     if (running || ended) return;
     running = true;
     ac = new AbortController();
     stream((ev, data) => {
+      if (ev === 'tok') { try { tok = JSON.parse(data); } catch (e) { tok = ''; } return; }
       if (ev === 'bye') {
         ended = true; S.connected = false; setBadge('disconnected', 'bad');
         sessionStorage.removeItem('lord_sid');
@@ -1362,6 +1548,13 @@
           // usually a reload whose previous connection the server has not reaped yet
           conflicts++; setBadge('reconnecting…', '');
           setTimeout(connect, 600);
+          return;
+        }
+        if (err.status === 409 && !stolen) {
+          // still held: take the hero back once rather than stranding this page.
+          // stolen guards against two tabs kicking each other in a loop
+          stolen = true; forceNext = true; setBadge('taking over…', '');
+          setTimeout(connect, 400);
           return;
         }
         if (err.status === 409) { ended = true; setBadge('open in another tab', 'bad'); toast('That hero is already open in another tab.'); }
@@ -1389,10 +1582,27 @@
   E.askForm.addEventListener('submit', e => { e.preventDefault(); submitAsk(); });
   E.pinner.addEventListener('scroll', moreBelow, { passive: true });
   window.addEventListener('resize', moreBelow);
+  let fitT = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(fitT);
+    fitT = setTimeout(() => { fitPanel(); moreBelow(); proseMore(); }, 90);
+  });
+  window.addEventListener('orientationchange', () => setTimeout(() => { fitPanel(); moreBelow(); proseMore(); }, 240));
+  if (E.prose) E.prose.addEventListener('scroll', proseMore, { passive: true });
+  window.addEventListener('resize', proseMore);
   if (window.ResizeObserver) new ResizeObserver(moreBelow).observe(E.pinner);
 
   // a complaint belongs to the value that caused it: drop it as soon as the player retypes
   E.askInput.addEventListener('input', () => { E.askNote.hidden = true; S.noteFor = null; });
+
+  // Every control clicks: options route their own key (sendKey plays it), so this catches the
+  // rest of the chrome — links in prose, the chat box, the speaker — instead of leaving them
+  // the only silent buttons on the page.
+  document.addEventListener('click', e => {
+    const t = e.target.closest('a[href],button');
+    if (!t || t.classList.contains('opt') || t === E.snd || t.closest('#askWrap')) return;
+    sfx('click');
+  });
 
   // clicking anywhere outside a control puts the caret back, so a stray tap can
   // never strand the player at a prompt with no focused field
@@ -1430,7 +1640,22 @@
     if (hit) { e.preventDefault(); sendKey(hit[0]); }
   });
 
+  // ---- sound wiring ----------------------------------------------------------
+  // Mobile only allows audio after a gesture: the first tap or key anywhere starts the
+  // score.  The speaker button mutes everything and remembers the choice.
+  ['pointerdown', 'touchstart', 'keydown'].forEach(ev =>
+    window.addEventListener(ev, audioKick, { once: true, capture: true, passive: true }));
+  if (E.snd) {
+    E.snd.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); toggleSnd(); E.snd.blur(); });
+    E.snd.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); toggleSnd(); }
+    });
+    paintSnd();
+  }
+
   renderBoot();
   renderHUD();
+  // the countdown keeps ticking between screens; a screen only re-anchors it
+  setInterval(paintRst, 15000);
   loadAtlas().then(connect);
 })();

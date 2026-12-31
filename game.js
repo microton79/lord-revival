@@ -27,6 +27,10 @@ const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const rf = () => 0.7 + Math.random() * 0.6;
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const today = () => new Date().toLocaleDateString('sv');
+// Forest fights come back at local midnight; screens carry the remaining ms so both
+// clients can run a live countdown instead of making the player guess.
+const msToMidnight = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5, 0) - n; };
+const left = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const mhp = p => 15 * p.l + 5 * p.l * p.l + 10 * p.dk + (p.hpb || 0);
 const att = p => Math.round(4 + 3 * p.l + 0.15 * p.l * p.l + WEAP[p.w][1] + 4 * p.dk + (p.ab || 0));
 const def = p => ARM[p.a][1];
@@ -189,10 +193,19 @@ class Session {
 
   input(str) {
     this.touch();
+    // A menu answer can arrive together with the Enter that followed it ("C\r").
+    // The key handler may open a line prompt, and that leftover CR would then be
+    // read as an empty line by the *new* prompt — in a chat room that means the
+    // player is bounced straight back out.  Swallow it.
+    let justOpened = false;
     for (const ch of str) {
       if (this.cr && (ch === '\n' || ch === '\0')) { this.cr = false; continue; }
       this.cr = ch === '\r';
-      if (this.mode === 'line') this.lineKey(ch); else this.onKey(ch);
+      if (this.mode === 'line') { justOpened = false; this.lineKey(ch); continue; }
+      if (justOpened && (ch === '\r' || ch === '\n')) { justOpened = false; continue; }
+      justOpened = false;
+      this.onKey(ch);
+      if (this.mode === 'line') justOpened = true;
     }
   }
 
@@ -202,17 +215,23 @@ class Session {
     if (o) o[2]();
   }
 
-  ask(prompt, { secret = false, max = 60 } = {}, cb) {
+  ask(prompt, { secret = false, max = 60, fresh = false } = {}, cb) {
     if (this.ui) this.ui({ t: 'ask', prompt: plain(prompt).trim(), secret, max });
     this.uiQuiet = true; this.out(prompt); this.uiQuiet = false;
     this.mode = 'line';
-    this.line = { text: '', secret, max, prompt };
+    // `fresh` marks a prompt that a menu key just opened: an Enter arriving on its
+    // heels belongs to the menu, so the empty line it would produce is ignored.
+    this.line = { text: '', secret, max, prompt, at: fresh ? Date.now() : 0 };
     this.lineCb = cb;
   }
 
   lineKey(ch) {
     const L = this.line;
     if (ch === '\r' || ch === '\n') {
+      // An Enter that arrives in its own request right after the prompt opened is
+      // the menu answer's Enter, not an answer to this prompt.  Without this a
+      // "C" then Enter would open the tavern and leave it again in one breath.
+      if (!L.text && Date.now() - (L.at || 0) < 400) return;
       const t = L.text, cb = this.lineCb;
       this.mode = 'key';
       this.out('\n');
@@ -239,8 +258,33 @@ class Session {
     }
   }
 
+  // A chat line for someone who may be typing.  The terminal gets it spliced into
+  // the prompt; the graphical client gets an event so the message lands in the log
+  // it is painting instead of in a toast that fades after seven seconds.
+  chatLine(line) {
+    if (this.ui) this.ui({ t: 'chatline', room: this.chatOn, line: plain(String(line)) });
+    else this.interrupt(line);
+  }
+
+  chatShow(room, title, head) {
+    this.chatView = { room, title, head };          // head only, the log is read fresh
+    const log = (chatLogs[room] || []).slice(-10);
+    if (this.ui) this.ui({ t: 'chat', room, title, lines: [...head, ...log].map(l => plain(String(l))) });
+  }
+
+  // what a page that reconnects should paint for the room it was sitting in: the
+  // header again plus whatever has been said since it joined
+  chatReplay() {
+    if (!this.chatOn || !this.chatView) return null;
+    const log = chatLogs[this.chatOn] || [];
+    return {
+      t: 'chat', room: this.chatOn, title: this.chatView.title,
+      lines: [...this.chatView.head, ...log.slice(-10)].map(l => plain(String(l))),
+    };
+  }
+
   announce(text, room) {
-    for (const s of online.values()) if (s.chatOn && s !== this && (!room || s.chatOn === room)) s.interrupt(col('d', '* ' + text));
+    for (const s of online.values()) if (s.chatOn && s !== this && (!room || s.chatOn === room)) s.chatLine(col('d', '* ' + text));
   }
 
   quit(msg) { if (msg) this.out(msg); this.end(); }
@@ -269,7 +313,7 @@ class Session {
         t: 'screen', title, lines: lines.map(l => plain(String(l))),
         opts: opts.map(o => [o[0], o[1]]),
         art: artKey || (art && art.key) || null,
-        stats: P0 ? { l: P0.l, h: P0.h, hp: P0.hp, mhp: mhp(P0), x: P0.x, gold: P0.gold, bank: P0.bank, ff: P0.ff, pf: P0.pf, w: P0.w, a: P0.a, dk: P0.dk || 0, merc: P0.merc ? { n: MERCS[P0.merc.i].n, hp: P0.merc.hp, max: P0.merc.max } : null } : null,
+        stats: P0 ? { l: P0.l, h: P0.h, hp: P0.hp, mhp: mhp(P0), x: P0.x, gold: P0.gold, bank: P0.bank, ff: P0.ff, pf: P0.pf, w: P0.w, a: P0.a, dk: P0.dk || 0, rst: msToMidnight(), merc: P0.merc ? { n: MERCS[P0.merc.i].n, hp: P0.merc.hp, max: P0.merc.max } : null } : null,
         online: online.size,
         bars: C ? [
           { k: 'foe', n: C.n, v: Math.max(0, C.hp), m: C.max, c: 'r' },
@@ -384,7 +428,7 @@ class Session {
     if (P.ff > 0) o.push(['L', 'Look for something to kill', () => this.hunt()]);
     if (P.l >= 12) o.push(['D', 'Seek the Red Dragon', () => this.fight({ n: 'The Red Dragon', hp: DRAGON.hp, atk: DRAGON.atk, g: 0, x: 0, art: ART.dragon() }, 'dragon', () => this.dragonWin(), M => this.die(M))]);
     o.push(['T', 'Back to town', () => this.town()]);
-    this.screen('The Dark Forest', ['The trees close in around you.', `Forest fights left today: ${col('g', P.ff)}`, P.ff < 1 ? col('d', 'You are too tired to hunt. Come back tomorrow.') : ''], o, ART.evt('forest'));
+    this.screen('The Dark Forest', ['The trees close in around you.', `Forest fights left today: ${col('g', P.ff)} — refills in ${left(msToMidnight())}`, P.ff < 1 ? col('d', `You are too tired to hunt. The woods refill your strength in ${left(msToMidnight())}.`) : ''], o, ART.evt('forest'));
   }
 
   hunt() {
@@ -1012,21 +1056,35 @@ class Session {
     const P = this.P, log = chatLogs[room], gardens = room === 'gardens', shades = room === 'shades', noun = gardens ? 'whispers' : shades ? 'seance' : 'chat';
     this.chatOn = room;
     this.opts = [];
+    const title = gardens ? 'The Gardens: whispers' : shades ? 'A seance' : 'Tavern chat';
     const head = gardens
       ? [col('y', 'The Gardens: whispers') + col('d', '   (empty line to leave)'), col('d', 'A fairy reminds you: this is a place for roleplay and'), col('d', 'peaceful conversation. Keep out-of-character talk to the tavern.')]
       : shades ? [col('y', 'In a deep trance, you talk with the shades') + col('d', '  (empty line: snap out)'), col('d', 'Only those who pay the gypsy can hear the dead.')]
       : [col('y', 'Tavern chat') + col('d', '   (empty line to leave)')];
-    this.out(A.cls + head.join('\n') + '\n' + col('d', '-'.repeat(40)) + '\n' + log.slice(-10).join('\n') + (log.length ? '\n' : ''));
+    const rule = col('d', '-'.repeat(40));
+    // the terminal repaint is mirrored quietly: the graphical client paints the same
+    // room from the structured event below, and a mirror would only flash as toasts
+    this.uiQuiet = true;
+    this.out(A.cls + head.join('\n') + '\n' + rule + '\n' + log.slice(-10).join('\n') + (log.length ? '\n' : ''));
+    this.uiQuiet = false;
+    this.chatShow(room, title, [...head, rule]);
     this.announce(`${P.h} joins the ${noun}.`, room);
-    const loop = () => this.ask('> ', { max: 200 }, t => {
-      t = t.trim();
-      if (!t) { this.chatOn = false; this.announce(`${P.h} leaves the ${noun}.`, room); return gardens ? this.gardens() : shades ? this.gypsy() : this.town(); }
-      const line = `${col('c', P.h)}: ${t}`;
-      log.push(line);
-      if (log.length > 50) log.shift();
-      for (const s of online.values()) if (s.chatOn === room && s !== this) s.interrupt(line);
-      loop();
-    });
+    let first = true;
+    const loop = () => {
+      const fresh = first; first = false;
+      this.ask('> ', { max: 200, fresh }, t => {
+        t = t.trim();
+        if (!t) { this.chatOn = false; this.announce(`${P.h} leaves the ${noun}.`, room); return gardens ? this.gardens() : shades ? this.gypsy() : this.town(); }
+        const line = `${col('c', P.h)}: ${t}`;
+        log.push(line);
+        if (log.length > 50) log.shift();
+        for (const s of online.values()) {
+          if (s.chatOn !== room) continue;
+          s.chatLine(s === this ? col('g', 'You: ') + t : line);
+        }
+        loop();
+      });
+    };
     loop();
   }
 
