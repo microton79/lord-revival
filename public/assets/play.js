@@ -1526,8 +1526,32 @@
     E.prose.innerHTML = '<div class="chatlog"></div>';
     E.opts.innerHTML = '';
     (m.lines || []).forEach(chatLine);
-    E.hint.textContent = 'Say something. An empty line leaves the chat.';
+    paintChatLeave();
+    E.hint.textContent = 'Say something. The button leaves.';
     renderHUD();
+  }
+
+  // A chat room asks for a line, not for a choice, so the button row used to be empty —
+  // and an empty line was the only way out. On a phone there is no "press Enter on
+  // nothing", so the way out gets a button of its own.
+  function paintChatLeave() {
+    if (!S.chat) return;
+    E.opts.innerHTML = '';
+    const b = document.createElement('button');
+    b.className = 'opt leave';
+    b.innerHTML = '<span class="key">L</span><span class="txt">Leave the chat</span>';
+    b.addEventListener('click', leaveChat);
+    E.opts.appendChild(b);
+    E.opts.classList.add('one');
+    E.pinner.classList.remove('manymenu');
+    E.panel.classList.remove('manymenu');
+  }
+
+  function leaveChat() {
+    if (!S.chat) return;
+    sfx('click');
+    E.askInput.value = '';
+    sendLine('');
   }
 
   let lastChatPing = 0;
@@ -1588,9 +1612,10 @@
     }
     document.body.classList.toggle('guest', !S.stats);
     E.opts.innerHTML = '';
+    paintChatLeave();   // chats ask for text, so the leave button has to outlive the repaint
     E.hint.textContent = isConfirm ? 'Press Enter to create the hero.'
       : isPass ? 'Press Enter to sign in.'
-      : S.chat ? 'Say something. An empty line leaves the chat.' : 'Press Enter to continue.';
+      : S.chat ? 'Say something. The button leaves.' : 'Press Enter to continue.';
     // a keyboard that never shows up on a phone is a dead end: focus and reveal
     requestAnimationFrame(() => {
       E.askInput.focus({ preventScroll: true });
