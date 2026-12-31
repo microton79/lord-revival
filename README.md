@@ -20,7 +20,8 @@ Play the real thing right now — no download, no account, just a hero name and 
 
 ### ▶ **[https://lotrd.mryoung79.de](https://lotrd.mryoung79.de/)**
 
-The same world is also reachable over telnet if you run it yourself (see [Installation](#installation)).
+The same world is also reachable over telnet if you run it yourself (see [Installation](#installation)), and the
+78-column text client is online at <https://lotrd.mryoung79.de/classic>.
 
 ## Screenshots
 
