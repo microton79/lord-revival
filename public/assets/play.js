@@ -114,12 +114,27 @@
     return s;
   }
 
+  // Moons are drawn in their real phase: unlit disc, then a lit shape bounded by the limb
+  // and an elliptical terminator. Two arcs, exact at new, quarter and full.
+  let moonSeq = 0;
   function moon(x, y, rad, tint = '#f3ecd6') {
+    const sky = S.sky || { v: 4, l: 4 };
+    const ph = (/cfe6ff|e8f2ff|dfe8ff/.test(tint) ? sky.l : sky.v) | 0;
+    const f = (1 - Math.cos(2 * Math.PI * ph / 8)) / 2, waxing = ph < 4;
+    const rx = Math.max(0.01, rad * Math.abs(1 - 2 * f));
+    const limb = waxing ? 1 : 0, term = f > 0.5 ? (waxing ? 1 : 0) : (waxing ? 0 : 1);
+    const lit = `M ${x} ${y - rad} A ${rad} ${rad} 0 0 ${limb} ${x} ${y + rad}`
+      + ` A ${rx} ${rad} 0 0 ${term} ${x} ${y - rad} Z`;
+    const cid = 'mp' + (++moonSeq);
     return `<circle cx="${x}" cy="${y}" r="${rad * 2.6}" fill="url(#moonglow)"/>
-      <circle cx="${x}" cy="${y}" r="${rad}" fill="${tint}"/>
-      <circle cx="${x - rad * 0.3}" cy="${y - rad * 0.25}" r="${rad * 0.16}" fill="#d9d0b6" opacity=".55"/>
-      <circle cx="${x + rad * 0.35}" cy="${y + rad * 0.2}" r="${rad * 0.11}" fill="#d9d0b6" opacity=".45"/>
-      <circle cx="${x + rad * 0.05}" cy="${y + rad * 0.45}" r="${rad * 0.08}" fill="#d9d0b6" opacity=".4"/>`;
+      <circle cx="${x}" cy="${y}" r="${rad}" fill="#161a2b"/>
+      <path d="${lit}" fill="${tint}"/>
+      <clipPath id="${cid}"><path d="${lit}"/></clipPath>
+      <g clip-path="url(#${cid})">
+        <circle cx="${x - rad * 0.3}" cy="${y - rad * 0.25}" r="${rad * 0.16}" fill="#d9d0b6" opacity=".55"/>
+        <circle cx="${x + rad * 0.35}" cy="${y + rad * 0.2}" r="${rad * 0.11}" fill="#d9d0b6" opacity=".45"/>
+        <circle cx="${x + rad * 0.05}" cy="${y + rad * 0.45}" r="${rad * 0.08}" fill="#d9d0b6" opacity=".4"/>
+      </g>`;
   }
 
   function fog(y, color = '#aab6d8', op = 0.1) {
@@ -831,6 +846,50 @@
   // it sits over whatever scene is up, so every room gets depth for free.
   let atmos = null;
   let sampleLights = null;   // filled in by buildAtmos(); re-run whenever the scene changes
+  // ---------------------------------------------------------------- sky: weather and moons
+  // The server tells us what the sky is doing (weather key plus both phase indices) and the
+  // client draws it: rain and stars on their own sharp layer above the panel, the odd bolt of
+  // lightning, and both moons in their real phases (the scene moon in scenes.js too).
+  S.sky = { w: 'clear', v: 4, l: 4 };
+  const OUTDOOR = new Set(['town', 'gate', 'forest', 'graveyard', 'board', 'arena']);
+  const PHASE_NAME = ['new', 'waxing crescent', 'first quarter', 'waxing gibbous', 'full', 'waning gibbous', 'last quarter', 'waning crescent'];
+  window.LORD_SKY = S.sky;   // scenes.js reads the phase from here when it paints its moon
+  const moonCache = new Map();
+  const calmMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  // Row-scan terminator: for each scanline the lit span runs from the limb to the terminator.
+  // No arc/ellipse sweep guesswork, and it is exactly right at new, quarter and full.
+  function moonSprite(phase, col) {
+    const key = phase + col;
+    if (moonCache.has(key)) return moonCache.get(key);
+    const R = 29, SZ = 64, cv = document.createElement('canvas');
+    cv.width = cv.height = SZ;
+    const g = cv.getContext('2d');
+    g.fillStyle = 'rgba(16,20,34,.92)';
+    g.beginPath(); g.arc(SZ / 2, SZ / 2, R, 0, 7); g.fill();
+    const f = (1 - Math.cos(2 * Math.PI * phase / 8)) / 2, k = 2 * f - 1, waxing = phase < 4;
+    g.fillStyle = col;
+    for (let y = -R; y <= R; y++) {
+      const half = Math.sqrt(Math.max(0, R * R - y * y));
+      const x0 = waxing ? -k * half : -half, x1 = waxing ? half : k * half;
+      if (x1 - x0 < 0.4) continue;
+      g.fillRect(SZ / 2 + x0, SZ / 2 + y, x1 - x0, 1);
+    }
+    moonCache.set(key, cv);
+    return cv;
+  }
+
+  window.__sky = tag => setSky(tag);   // debug: __sky({w:'storm',v:4,l:1})
+
+  function setSky(tag) {
+    if (!tag || !tag.w) return;
+    const was = S.sky && S.sky.w;
+    S.sky = { w: tag.w, v: tag.v | 0, l: tag.l | 0 };
+    window.LORD_SKY = S.sky;
+    for (const k of ['clear', 'fog', 'rain', 'storm']) document.body.classList.toggle('sky-' + k, S.sky.w === k);
+    if (was !== S.sky.w) { const wl = document.getElementById('wx'); if (wl) wl.classList.remove('bolt'); }
+  }
+
   function buildAtmos() {
     if (atmos) return atmos;
     const host = document.createElement('div');
@@ -840,6 +899,25 @@
 
     const cv = host.querySelector('#fogc');
     const fx = cv.getContext('2d');
+    // The fog canvas is blurred 14px by CSS, which turns a raindrop into a smear, and it
+    // sits behind the panel. Weather gets its own sharp layer above the panel so a storm
+    // actually reads as weather instead of a texture in the margins.
+    let wxLayer = document.getElementById('wx');
+    if (!wxLayer) {
+      wxLayer = document.createElement('div');
+      wxLayer.id = 'wx';
+      document.body.appendChild(wxLayer);
+    }
+    wxLayer.innerHTML = '<canvas id="wxc"></canvas>';
+    const wcv = wxLayer.querySelector('#wxc');
+    const wx2 = wcv.getContext('2d');
+    const sizeWx = () => {
+      const w = Math.max(320, Math.round(window.innerWidth)), h = Math.max(200, Math.round(window.innerHeight));
+      // no seeding here: the frame loop reseeds against the new size on its next tick
+      if (wcv.width !== w || wcv.height !== h) { wcv.width = w; wcv.height = h; }
+    };
+    sizeWx();
+    window.addEventListener('resize', sizeWx);
     const puffs = [];
     for (let i = 0; i < 34; i++) {
       puffs.push({ x: Math.random() * 1.8 - 0.4, y: 0.46 + Math.random() * 0.62,
@@ -859,7 +937,21 @@
       return c;
     }
     const puffDot = dot('196,212,240'), coolDot = dot('208,226,255'), warmDot = dot('255,196,120');
-    const calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    // rain: streaks that fall and drift, count and slant set by the weather
+    const drops = [];
+    const WX = { rain: { n: 90, sp: 0.55, slant: 0.22 }, storm: { n: 150, sp: 0.85, slant: 0.42 } };
+    function seedRain(outdoors) {
+      const wx = outdoors ? WX[S.sky && S.sky.w] : null;
+      const want = wx ? wx.n : 0;
+      while (drops.length > want) drops.pop();
+      while (drops.length < want) drops.push({
+        x: Math.random() * wcv.width, y: Math.random() * wcv.height,
+        l: 6 + Math.random() * 12, v: 0.6 + Math.random() * 0.9, a: 0.14 + Math.random() * 0.26,
+      });
+    }
+    let nextBolt = 0;
+    const calm = calmMotion;
 
     // Twinkles and flame glows are drawn here, not CSS-animated in the SVG: any
     // animation inside the scene SVG invalidates the whole fixed, filtered stage
@@ -893,14 +985,74 @@
     let last = 0;
     (function frame(t) {
       requestAnimationFrame(frame);
-      if (document.hidden || t - last < 80) return;   // ~12 fps is plenty for drifting fog
+      // 12 fps is plenty for drifting fog, but rain needs a smoother stride to read as falling
+      const wet = S.sky && WX[S.sky.w];
+      const every = wet ? 33 : 80;
+      if (document.hidden || t - last < every) return;
+      const dt = Math.min(120, t - last), step = dt / 16.7;
       last = t;
       fx.clearRect(0, 0, cv.width, cv.height);
+      wx2.clearRect(0, 0, wcv.width, wcv.height);
+      const outdoors = OUTDOOR.has(S.scene);
+
       for (const p of puffs) {
         p.x += p.v;
         if (p.x > 1.45) p.x = -0.4;
-        fx.globalAlpha = p.a;
+        // fog thickens when the sky says fog, and thins to nothing under a storm
+        fx.globalAlpha = p.a * (S.sky && S.sky.w === 'fog' ? 2.1 : S.sky && S.sky.w === 'storm' ? 0.55 : 1);
         fx.drawImage(puffDot, p.x * cv.width - p.r, p.y * cv.height - p.r, p.r * 2, p.r * 2);
+      }
+
+      // --- rain, on the sharp layer
+      seedRain(outdoors);
+      if (drops.length) {
+        const wx = WX[S.sky.w];
+        wx2.strokeStyle = '#d3e2ff';
+        wx2.lineWidth = 1;
+        wx2.beginPath();
+        for (const d of drops) {
+          d.y += d.v * wx.sp * 10 * step;
+          d.x += wx.slant * wx.sp * 3.4 * step;
+          if (d.y > wcv.height + 14) { d.y = -14; d.x = Math.random() * wcv.width; }
+          if (d.x > wcv.width + 14) d.x = -14;
+          wx2.globalAlpha = d.a;
+          wx2.moveTo(d.x, d.y);
+          wx2.lineTo(d.x - wx.slant * d.l, d.y - d.l);
+        }
+        wx2.stroke();
+        wx2.globalAlpha = 1;
+      }
+
+      // --- stars thicken behind a clear sky, thin out under cloud
+      // (drawn on the sharp layer so they twinkle instead of smearing)
+      if (outdoors && S.sky) {
+        const clear = S.sky.w === 'clear' ? 0.9 : S.sky.w === 'rain' ? 0.35 : 0.12;
+        const seed = 7;
+        for (let i = 0; i < 46; i++) {
+          const r = rng(seed + i)();
+          const x = ((r * 1729) % 1) * wcv.width;
+          const y = (((r * 977) % 1) * 0.42) * wcv.height;
+          const tw = 0.35 + 0.65 * Math.abs(Math.sin(t * 0.0009 + i));
+          wx2.globalAlpha = clear * tw * 0.5;
+          wx2.fillStyle = '#e8eeff';
+          wx2.fillRect(x, y, 1.4, 1.4);
+        }
+        wx2.globalAlpha = 1;
+      }
+
+      // --- lightning: a flash, then the thunder a moment after (sound is opt-in)
+      if (outdoors && S.sky && S.sky.w === 'storm' && !calm) {
+        if (!nextBolt) nextBolt = t + 4000 + Math.random() * 9000;
+        if (t > nextBolt) {
+          nextBolt = t + 6000 + Math.random() * 12000;
+          if (wxLayer) {
+            wxLayer.classList.remove('bolt');
+            void wxLayer.offsetWidth;
+            wxLayer.classList.add('bolt');
+            setTimeout(() => wxLayer.classList.remove('bolt'), 700);
+            setTimeout(() => sfx('thunder'), 260 + Math.random() * 500);
+          }
+        }
       }
       for (const L of lights) {
         const s = calm ? 0.8 : L.warm ? 0.70 + 0.30 * Math.sin(t * 0.004 * L.sp + L.ph)
@@ -1037,6 +1189,45 @@
     if (over && !S.rstDone) { S.rstDone = true; toast('Forest fights restored.'); }
   }
 
+  // The sky is part of the game now: weather moves the forest, the moons move the fights.
+  // A chip in the corner shows both phases so the prose is never the only clue.
+  function skyChip() {
+    if (!S.sky) return '';
+    const { w, v, l } = S.sky;
+    return `<div class="chip sky" title="Vordus is ${PHASE_NAME[v]}, Lurani is ${PHASE_NAME[l]}; the sky is ${w}">`
+      + `<i class="mo"><canvas width="22" height="22" data-p="${v}"></canvas></i>`
+      + `<i class="mo l"><canvas width="22" height="22" data-p="${l}"></canvas></i>`
+      + `<b>${w}</b></div>`;
+  }
+
+  function paintSky() {
+    document.querySelectorAll('.chip.sky canvas').forEach(el => {
+      const g = el.getContext('2d');
+      g.clearRect(0, 0, el.width, el.height);
+      g.drawImage(moonSprite(+el.dataset.p, el.parentNode.classList.contains('l') ? '#cfe0ff' : '#f3ecd6'),
+        0, 0, el.width, el.height);
+    });
+  }
+
+  // Coins fly off the purse when it grows — the only place the game pays you in public.
+  window.__coin = el => coinBurst(el || (E.hud && E.hud.children[2]));   // debug
+
+  function coinBurst(el) {
+    if (!el || calmMotion) return;
+    const r = el.getBoundingClientRect();
+    if (!r.width) return;
+    for (let i = 0; i < 9; i++) {
+      const d = document.createElement('i');
+      d.className = 'coinfly';
+      d.style.left = (r.left + 10 + Math.random() * (r.width - 20)) + 'px';
+      d.style.top = (r.top + r.height / 2) + 'px';
+      d.style.setProperty('--dx', (Math.random() * 46 - 23).toFixed(0) + 'px');
+      d.style.animationDelay = (i * 45) + 'ms';
+      document.body.appendChild(d);
+      setTimeout(() => d.remove(), 1300);
+    }
+  }
+
   function renderHUD() {
     const s = S.stats;
     if (!s) { E.hud.innerHTML = S.online ? chip('online', S.online) : ''; return; }
@@ -1049,8 +1240,12 @@
       chip('gold', Number(s.gold).toLocaleString('en-US')) +
       (s.bank ? chip('bank', Number(s.bank).toLocaleString('en-US')) : '') +
       chip('forest', s.ff, `<span class="rst" id="ffrst">${rstText()}</span>`) + chip('pvp', s.pf) +
-      (S.online ? chip('online', S.online) : '');
+      skyChip() + (S.online ? chip('online', S.online) : '');
     paintRst();
+    paintSky();
+    const gold = Number(s.gold);
+    if (S.goldPrev != null && gold > S.goldPrev) coinBurst(E.hud.children[2]);
+    S.goldPrev = gold;
   }
 
   // Screens that pair a sprite with text on the left (the character sheet, NPC
@@ -1164,6 +1359,7 @@
     const prevStats = S.stats;
     const prevArt = S.art;
     S.screen = scr; S.art = scr.art; S.stats = scr.stats || S.stats;
+    setSky(scr.sky);
     S.online = scr.online || S.online;
     S.opts = scr.opts || [];
     if (scr.stats && typeof scr.stats.rst === 'number') { S.rstAt = Date.now() + scr.stats.rst; S.rstDone = false; }

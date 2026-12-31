@@ -365,6 +365,12 @@ body.guest .snd{top:16px}                 /* no HUD on the gate, so the corner i
 /* ---- atmosphere: fog canvas, fireflies, grain, parallax ------------------------- */
 #atmos{position:fixed;inset:0;z-index:1;pointer-events:none;overflow:hidden}
 #atmos #fogc{position:absolute;inset:-6%;width:112%;height:112%;filter:blur(14px) contrast(1.05);opacity:.9}
+/* weather rides above the panel: a storm you cannot see is not a storm */
+#wx{position:fixed;inset:0;z-index:3;pointer-events:none;contain:strict}
+#wx canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#wx::before{content:'';position:absolute;inset:0;pointer-events:none;opacity:0;
+  background:radial-gradient(120% 90% at 62% 0%,rgba(226,236,255,.95),rgba(190,208,255,.34) 46%,rgba(160,180,255,0) 78%)}
+#wx.bolt::before{animation:bolt .62s steps(1,end) 1}
 #atmos .flies{position:absolute;inset:0}
 #atmos .flies i{position:absolute;width:3px;height:3px;border-radius:50%;
   background:rgba(255,226,150,.9);box-shadow:0 0 8px 2px rgba(255,196,96,.45);
@@ -407,6 +413,29 @@ body.lowhp::after, body.dying::after{content:'';position:fixed;inset:0;pointer-e
 body.dying::after{box-shadow:inset 0 0 200px 60px rgba(120,10,8,.72);animation-duration:2.4s}
 @keyframes hrThrob{0%,100%{opacity:.55}45%{opacity:1}}
 @media (prefers-reduced-motion: reduce){body.lowhp::after,body.dying::after{animation:none;opacity:.8}}
+
+/* ---- the sky chip: two small moons and the weather word ------------------------- */
+.chip.sky{gap:6px}
+.chip.sky .mo{display:inline-flex;width:13px;height:13px;opacity:.95}
+.chip.sky .mo canvas{width:100%;height:100%;display:block}
+.chip.sky b{text-transform:lowercase;letter-spacing:.03em}
+/* seven chips do not fit a 780px row: on anything narrow the weather reads from the
+   sky itself (rain, fog, lightning) and the moons from the town prose */
+@media (max-width:860px){.chip.sky{display:none}}
+
+/* ---- coins off the purse ------------------------------------------------------- */
+.coinfly{position:fixed;width:5px;height:5px;border-radius:50%;z-index:60;pointer-events:none;
+  background:radial-gradient(circle at 35% 35%,#ffeaa8,#d9a13a 68%,#8a5f16);
+  box-shadow:0 0 7px rgba(255,206,110,.75);animation:coinUp .95s ease-out forwards}
+@keyframes coinUp{0%{opacity:0;transform:translate(0,6px) scale(.55)}
+  18%{opacity:1}100%{opacity:0;transform:translate(var(--dx),-48px) scale(1)}}
+@media (prefers-reduced-motion: reduce){.coinfly{display:none}}
+
+/* ---- weather: a bolt of lightning and a cold wash on a wet night ---------------- */
+@keyframes bolt{0%{opacity:0}6%{opacity:1}12%{opacity:.15}18%{opacity:.85}30%{opacity:.1}44%{opacity:.5}60%,100%{opacity:0}}
+body.sky-storm:not(.combat) #stage{filter:brightness(.88) saturate(.88)}
+body.sky-fog:not(.combat) #stage{filter:brightness(.94) saturate(.82)}
+@media (prefers-reduced-motion: reduce){#wx.bolt::before{animation:none;opacity:.45}}
 
 /* ---- in a fight the world steps back so the creature reads ---------------------- */
 #stage{transition:filter .7s ease,transform .7s ease}

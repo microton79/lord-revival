@@ -316,6 +316,7 @@ class Session {
         art: artKey || (art && art.key) || null,
         stats: P0 ? { l: P0.l, h: P0.h, hp: P0.hp, mhp: mhp(P0), x: P0.x, gold: P0.gold, bank: P0.bank, ff: P0.ff, pf: P0.pf, w: P0.w, a: P0.a, dk: P0.dk || 0, rst: msToMidnight(), merc: P0.merc ? { n: MERCS[P0.merc.i].n, hp: P0.merc.hp, max: P0.merc.max } : null } : null,
         online: online.size,
+        sky: (this.skyTag ? this.skyTag() : null),
         bars: C ? [
           { k: 'foe', n: C.n, v: Math.max(0, C.hp), m: C.max, c: 'r' },
           { k: 'me', n: P0.h, v: P0.hp, m: mhp(P0), c: 'g' },
@@ -842,6 +843,10 @@ class Session {
       save();
     } else lines.push('You have drunk your fill here today. The day is wasting.');
     this.screen('The Waterfall', lines, [['F', 'Back to the forest', () => this.forest()]], ART.evt('waterfall'));
+  }
+
+  skyTag() {
+    return MOD.skyTag(today());   // { w: weather key, v: Verdus phase, l: Lurani phase }
   }
 
   // Three chores a day, nailed to a plank board by the shrine.

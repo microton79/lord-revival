@@ -371,6 +371,12 @@
       b.burst(t, 0.3, 0.16, 'lowpass', 420, 0.7);
       b.bow(33, t, 0.5, 0.55);
     },
+    // a storm bolt: a long low roll, felt more than heard
+    thunder: (b, t) => {
+      b.burst(t, 1.5, 0.11, 'lowpass', 180, 0.7);
+      b.burst(t + 0.22, 1.1, 0.07, 'lowpass', 260, 0.6);
+      b.drum(t + 0.05, 1.2, 42);
+    },
     // something steps out of the trees: a drum, not a melody, so it reads as threat
     foe:   (b, t) => {
       b.drum(t, 0.6, 55);

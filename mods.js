@@ -163,6 +163,13 @@ const RIDDLES = [
 
 const riddle = () => RIDDLES[Math.floor(Math.random() * RIDDLES.length)];
 
+// What the client should draw: the sky's own shorthand. Weather key plus both phase
+// indices, so the rain, the fog and the two moons match the prose on screen.
+const skyTag = day => {
+  const s = sky(day), v = moons(day).v, l = moons(day).l;
+  return { w: s.w.k, v: v.i, l: l.i };
+};
+
 // -- daily jobs (the board by the shrine) -------------------------------------
 // Three chores a day, paid per rank. The tracker rides on the player and resets with
 // the date, so a hero who logs in at noon still sees what they did this morning.
@@ -196,7 +203,7 @@ const wrestle = (atk, rnd = Math.random) => {
 
 module.exports = {
   MOONS, PHASES, WEATHER, LOT, RIDDLES, POTIONS,
-  dayNum, phaseOf, moons, weather, sky, skyLine, skyEffect,
+  dayNum, phaseOf, moons, weather, sky, skyLine, skyEffect, skyTag,
   lottery, lotTickets, lotBuy, lotDraw,
   bounty, bloodPrice, bloodFloor, bloodOffer,
   riddle, tasks, jobs, potionPrice, wrestle,

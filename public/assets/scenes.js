@@ -306,15 +306,28 @@
       craters += circ(cx, cy, cr, '#b2a47c', `opacity="${R(r, .20, .34).toFixed(2)}"`);
       craters += circ(cx - cr * .18, cy - cr * .18, cr * .72, '#fffdf0', `opacity="${R(r, .12, .24).toFixed(2)}"`);
     }
+    // The moon keeps its phase: unlit disc first, then the lit shape clipped to the limb
+    // and an elliptical terminator, so a crescent night looks like a crescent night.
+    const sky = (typeof window !== 'undefined' && window.LORD_SKY) || { v: 4 };
+    const ph = (((sky.v | 0) % 8) + 8) % 8;
+    const f = (1 - Math.cos(2 * Math.PI * ph / 8)) / 2, waxing = ph < 4;
+    const rx = Math.max(0.01, rad * Math.abs(1 - 2 * f));
+    const limbS = waxing ? 1 : 0, termS = f > 0.5 ? (waxing ? 1 : 0) : (waxing ? 0 : 1);
+    const lit = `M ${N(x)} ${N(y - rad)} A ${N(rad)} ${N(rad)} 0 0 ${limbS} ${N(x)} ${N(y + rad)}`
+      + ` A ${N(rx)} ${N(rad)} 0 0 ${termS} ${N(x)} ${N(y - rad)} Z`;
     return `<g>
       <defs><radialGradient id="${P}moong" cx="36%" cy="32%" r="78%">
         <stop offset="0%" stop-color="#fffdf4"/><stop offset="52%" stop-color="#f6efdb"/>
-        <stop offset="100%" stop-color="#e2d5b2"/></radialGradient></defs>
+        <stop offset="100%" stop-color="#e2d5b2"/></radialGradient>
+        <clipPath id="${P}mlit"><path d="${lit}"/></clipPath></defs>
       ${circ(x, y, rad * 7.2, `url(#${P}halo)`)}
       ${circ(x, y, rad * 2.7, `url(#${P}mglow)`)}
+      ${circ(x, y, rad, '#151928')}
+      <g clip-path="url(#${P}mlit)">
       ${circ(x, y, rad, `url(#${P}moong)`)}
       ${maria}${craters}
       ${circ(x, y, rad - .7, 'none', `stroke="#fffdf0" stroke-opacity=".42" stroke-width="1.5"`)}
+      </g>
       ${circ(x - rad * .27, y - rad * .26, rad * .7, '#fffef9', 'opacity=".20"')}
     </g>`;
   }
