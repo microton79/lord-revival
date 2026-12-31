@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#06060b">
+<title>LORD · Revival</title>
+<style>
+  /* critical: never flash the browser's white canvas before the sheet arrives */
+  html{background:#06060b;color-scheme:dark}
+  body{margin:0;background:#06060b}
+</style>
+<link rel="stylesheet" href="assets/play.css">
+</head>
+<body class="guest">
+  <div id="stage" aria-hidden="true"></div>
+  <div id="shade" aria-hidden="true"></div>
+  <div id="grain" aria-hidden="true"></div>
+
+  <div id="ui">
+    <header id="hud">
+      <div class="brand">
+        <span class="mark">LORD</span>
+        <span class="sub">Revival</span>
+      </div>
+      <div id="hudStats" class="stats"></div>
+    </header>
+
+    <main id="main">
+      <div class="spacer"></div>
+      <section id="panel" aria-live="polite">
+        <div class="pinner">
+          <div class="thead">
+            <div id="face" class="face" hidden></div>
+            <div class="ttl">
+              <div id="kicker" class="kicker">The road begins</div>
+              <h1 id="title">Legend of the Red Dragon</h1>
+              <div id="subtitle" class="subtitle">Revival</div>
+            </div>
+          </div>
+          <div id="prose" class="prose"></div>
+          <div id="opts" class="opts"></div>
+          <form id="askWrap" class="ask hidden" autocomplete="off" novalidate>
+            <div class="alabel"><span id="askPrompt" class="aprompt">Name</span></div>
+            <div class="afield">
+              <input id="askInput" name="line" type="text" autocomplete="off" autocorrect="off"
+                     autocapitalize="off" spellcheck="false" enterkeyhint="go" aria-labelledby="askPrompt">
+              <button id="askGo" class="ago" type="submit"><span>Enter</span></button>
+            </div>
+            <div id="askNote" class="anote" hidden></div>
+          </form>
+          <div id="hint" class="hint">Press a key, or click an option.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="badge" class="badge">connecting…</div>
+
+<script src="assets/scenes.js"></script>
+<script src="assets/play.js"></script>
+</body>
+</html>

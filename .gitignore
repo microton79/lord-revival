@@ -1,0 +1,21 @@
+# live world state — player accounts and password hashes, never commit
+data/world.json
+data/world*.json
+data/.tmp-*
+*.bak
+*.bak.*
+
+# server logs
+*.log
+
+# test scratch worlds
+data/_tmpworld*.json
+
+# editor / OS noise
+node_modules
+.DS_Store
+Thumbs.db
+
+# private deploy glue (this box's domain, LAN front, public door) — not part of the game
+tools/serve-lan.js
+tools/public-game.js

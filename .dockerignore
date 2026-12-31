@@ -1,0 +1,7 @@
+data
+*.log
+sim
+tests
+tools
+Dockerfile
+.dockerignore
