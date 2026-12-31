@@ -31,7 +31,58 @@
     return b;
   }
 
+  // A room for everything to sit in. Synthesised instead of loaded: 1.6 s of decaying
+  // noise with a 12 ms pre-delay and a soft top end, which is what a stone hall does to
+  // a lute. No impulse file to ship, so still nothing to license or to cache-bust.
+  const halls = new WeakMap();
+  function hallIR(c) {
+    let b = halls.get(c);
+    if (b) return b;
+    const sr = c.sampleRate, secs = 1.6, n = Math.floor(sr * secs), pre = Math.floor(sr * 0.012);
+    b = c.createBuffer(2, n, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = b.getChannelData(ch);
+      let lp = 0;
+      for (let i = pre; i < n; i++) {
+        const x = (i - pre) / (n - pre);
+        // two decay slopes: a quick slap off the near walls, a long tail off the far ones
+        const env = Math.pow(1 - x, 2.6) * 0.75 + Math.pow(1 - x, 1.1) * 0.35;
+        // one-pole lowpass on the tail, so the reverb darkens as it dies instead of hissing
+        lp += ((Math.random() * 2 - 1) - lp) * (0.32 - 0.18 * x);
+        d[i] = lp * env;
+      }
+    }
+    halls.set(c, b);
+    return b;
+  }
+
+  // Returns the node you feed. Dry goes straight through; a copy goes to the shared
+  // convolver, so music and stings are in the same acoustic even though they are mixed
+  // separately. Wet is deliberately small — this is a suggestion of stone, not a cathedral.
+  function space(c, dest, wet, conv) {
+    const dry = c.createGain();
+    dry.gain.value = 1;
+    dry.connect(dest);
+    if (!conv || !c.createConvolver) return dry;
+    const send = c.createGain();
+    send.gain.value = wet;
+    const damp = c.createBiquadFilter();
+    damp.type = 'lowpass'; damp.frequency.value = 3400;
+    dry.connect(send); send.connect(conv); conv.connect(damp); damp.connect(dest);
+    return dry;
+  }
+
   function band(c, out) {
+    // a little width: lows stay near the middle, high notes lean right, so a chord
+    // spreads across the speakers instead of stacking on one
+    function place(node, midi, width) {
+      if (!c.createStereoPanner) { node.connect(out); return; }
+      const p = c.createStereoPanner();
+      const x = Math.max(-1, Math.min(1, (midi - 60) / 30));
+      p.pan.value = Math.max(-0.4, Math.min(0.4, x)) * (width == null ? 1 : width);
+      node.connect(p); p.connect(out);
+    }
+
     function burst(t, dur, gain, type, freq, Q) {
       const src = c.createBufferSource();
       src.buffer = noiseBuffer(c);
@@ -61,7 +112,7 @@
       g.gain.setValueAtTime(0.0001, t);
       g.gain.linearRampToValueAtTime(0.23 * vel, t + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0005, end);
-      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); g.connect(out);
+      o1.connect(lp); o2.connect(g2); g2.connect(lp); lp.connect(g); place(g, midi);
       o1.start(t); o2.start(t);
       o1.stop(end + 0.05); o2.stop(end + 0.05);
     }
@@ -83,7 +134,7 @@
         o.type = 'sawtooth'; o.frequency.value = f; o.detune.value = det;
         o.connect(lp); o.start(t); o.stop(end + 0.4);
       }
-      lp.connect(g); g.connect(out);
+      lp.connect(g); place(g, midi, 0.8);
     }
 
     // tabor: a pitched thump plus a skin slap
@@ -96,8 +147,25 @@
       const g = c.createGain();
       g.gain.setValueAtTime(0.5 * vel, t);
       g.gain.exponentialRampToValueAtTime(0.0001, t + (low ? 0.9 : 0.28));
-      o.connect(g); g.connect(out); o.start(t); o.stop(t + (low ? 1 : 0.32));
+      o.connect(g); place(g, low ? 34 : 58, 0.22); o.start(t); o.stop(t + (low ? 1 : 0.32));
       burst(t, 0.09, 0.13 * vel, 'lowpass', 1100, 0.7);
+    }
+
+    // air: a slow breath of noise, so a room feels outdoors or underground instead of
+    // silent between notes. Long attack and release, or it reads as tape hiss.
+    function wind(t, dur, gain, freq) {
+      const src = c.createBufferSource();
+      src.buffer = noiseBuffer(c); src.loop = true;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.7;
+      lp.frequency.setValueAtTime(freq * 0.55, t);
+      lp.frequency.linearRampToValueAtTime(freq, t + dur * 0.45);
+      lp.frequency.linearRampToValueAtTime(freq * 0.5, t + dur);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gain, t + dur * 0.4);
+      g.gain.linearRampToValueAtTime(0.0001, t + dur);
+      src.connect(lp); lp.connect(g); g.connect(out);
+      src.start(t, Math.random() * 0.4); src.stop(t + dur + 0.05);
     }
 
     const tamb = (t, vel) => burst(t, 0.07, 0.085 * (vel == null ? 1 : vel), 'highpass', 5200, 0.9);
@@ -121,7 +189,7 @@
       }
     }
 
-    return { burst, lute, bow, drum, tamb, bell };
+    return { burst, lute, bow, drum, tamb, bell, wind };
   }
 
   // ---------------------------------------------------------------- the tune
@@ -160,13 +228,16 @@
   const MEL = byStep(MELODY), BAS = byStep(BASS), BL = byStep(BELLS);
 
   // each scene is the same band with different orders: tempo, key, and how much of it plays
+  // `air` is a bed of filtered noise under the tune, in linear gain on top of a ±1 noise
+  // source — 0.03 already reads clearly, so these numbers are smaller than they look.
+  // `airf` is where the breath sits: open sky up high, a cavern down low.
   const MOODS = {
-    gate:      { bpm: 72,  tr: -2,  mel: 0.55, bow: 0.85, perc: 'none',  bells: 0 },
-    town:      { bpm: 86,  tr: 0,   mel: 1,    bow: 1,    perc: 'tabor', bells: 0.7 },
+    gate:      { bpm: 72,  tr: -2,  mel: 0.55, bow: 0.85, perc: 'none',  bells: 0,    air: 0.026, airf: 900 },
+    town:      { bpm: 86,  tr: 0,   mel: 1,    bow: 1,    perc: 'tabor', bells: 0.7,  air: 0.022, airf: 1100 },
     tavern:    { bpm: 104, tr: 3,   mel: 1.1,  bow: 0.6,  perc: 'tabor', bells: 0 },
-    forest:    { bpm: 64,  tr: -5,  mel: 0.7,  bow: 1,    perc: 'none',  bells: 0 },
-    graveyard: { bpm: 56,  tr: -12, mel: 0.45, bow: 1.05, perc: 'none',  bells: 0.55 },
-    lair:      { bpm: 92,  tr: -12, mel: 0.8,  bow: 1.1,  perc: 'timp',  bells: 0.4 },
+    forest:    { bpm: 64,  tr: -5,  mel: 0.7,  bow: 1,    perc: 'none',  bells: 0,    air: 0.038, airf: 780 },
+    graveyard: { bpm: 56,  tr: -12, mel: 0.45, bow: 1.05, perc: 'none',  bells: 0.55, air: 0.03,  airf: 520 },
+    lair:      { bpm: 92,  tr: -12, mel: 0.8,  bow: 1.1,  perc: 'timp',  bells: 0.4,  air: 0.046, airf: 240 },
     combat:    { bpm: 118, tr: -3,  mel: 0.45, bow: 0.75, perc: 'war',   bells: 0 },
   };
 
@@ -195,6 +266,10 @@
       if (step % 16 === 0) bn.drum(t, 1, 78);
       else if (step % 16 === 6) bn.drum(t, 0.5, 70);
     }
+
+    // one slow breath per bar-pair, sitting under everything. Loud enough that a mute
+    // test is audible, quiet enough that nobody names it as a sound.
+    if (mood.air && step % 16 === 0) bn.wind(t, beat * 8.4, mood.air * wob(step), mood.airf || 800);
   }
 
   // ---------------------------------------------------------------- live graph
@@ -212,8 +287,11 @@
     comp.threshold.value = -18; comp.knee.value = 22; comp.ratio.value = 3.5;
     comp.attack.value = 0.004; comp.release.value = 0.25;
     master.connect(comp); comp.connect(ac.destination);
-    musicBus = ac.createGain(); musicBus.gain.value = 0.0001; musicBus.connect(master);
-    sfxBus = ac.createGain(); sfxBus.gain.value = 0.85; sfxBus.connect(master);
+    const conv = ac.createConvolver(); conv.buffer = hallIR(ac);
+    musicBus = ac.createGain(); musicBus.gain.value = 0.0001;
+    musicBus.connect(space(ac, master, 0.16, conv));
+    sfxBus = ac.createGain(); sfxBus.gain.value = 0.85;
+    sfxBus.connect(space(ac, master, 0.3, conv));
     mband = band(ac, musicBus);
     sband = band(ac, sfxBus);
     return true;
@@ -279,7 +357,9 @@
   // ---------------------------------------------------------------- effects
   // Each takes (band, when) so it can be aimed at the live bus or at an offline render.
   const SFX = {
-    click: (b, t) => b.burst(t, 0.03, 0.38, 'bandpass', 2400, 1.3),
+    // a click should sound like the same finger every time but not the same sample:
+    // ±6 % on the band keeps a long menu walk from turning into a machine gun
+    click: (b, t) => b.burst(t, 0.03, 0.38, 'bandpass', 2400 * (0.94 + Math.random() * 0.12), 1.3),
     page:  (b, t) => { b.burst(t, 0.07, 0.05, 'bandpass', 1200, 1.1); b.lute(62, t + 0.01, 0.12, 0.25); },
     chat:  (b, t) => { b.lute(79, t, 0.1, 0.5); b.lute(84, t + 0.07, 0.16, 0.4); },
     coin:  (b, t) => { b.lute(88, t, 0.12, 0.62); b.lute(93, t + 0.07, 0.24, 0.5); },
@@ -305,7 +385,13 @@
       [62, 65, 69, 74].forEach((m, i) => b.bell(m, t + i * 0.11, 1.9, 0.5));
       b.burst(t + 0.44, 0.6, 0.06, 'highpass', 5000, 0.9);
     },
-    win:   (b, t) => { [65, 69, 72].forEach((m, i) => b.lute(m, t + i * 0.08, 0.3, 0.7)); },
+    // the fight is over: three rising notes, then a bell left ringing in the hall so the
+    // reward screen does not start in silence
+    win:   (b, t) => {
+      [65, 69, 72].forEach((m, i) => b.lute(m, t + i * 0.08, 0.3, 0.7));
+      b.bell(77, t + 0.26, 2.8, 0.19);
+      b.tamb(t + 0.26, 0.28);
+    },
     death: (b, t) => {
       b.drum(t, 1, 70);
       b.bow(38, t, 2.6, 0.7);
@@ -361,8 +447,11 @@
   function render(mood, secs, draw) {
     const sr = 44100, len = Math.floor(sr * secs);
     const C = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-    const c = new C(1, len, sr);
-    const bus = c.createGain(); bus.gain.value = 1; bus.connect(c.destination);
+    const c = new C(2, len, sr);
+    const bus = c.createGain(); bus.gain.value = 1;
+    // measure what a listener gets, reverb and all, not a dry stem
+    const conv = c.createConvolver(); conv.buffer = hallIR(c);
+    bus.connect(space(c, c.destination, 0.16, conv));
     const bn = band(c, bus);
     if (draw) { draw(bn, 0.02); return c.startRendering().then(stats); }
     const m = MOODS[mood] || MOODS.town;
@@ -372,14 +461,18 @@
   }
 
   function stats(buf) {
-    const d = buf.getChannelData(0);
+    // panning puts notes in one channel, so a mono reading would understate whatever sits
+    // off-centre; take the loudest channel and the averaged energy
     let peak = 0, sum = 0;
-    for (let i = 0; i < d.length; i++) {
-      const v = Math.abs(d[i]);
-      if (v > peak) peak = v;
-      sum += d[i] * d[i];
+    for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < d.length; i++) {
+        const v = Math.abs(d[i]);
+        if (v > peak) peak = v;
+        sum += d[i] * d[i];
+      }
     }
-    return { peak: +peak.toFixed(4), rms: +Math.sqrt(sum / d.length).toFixed(4) };
+    return { peak: +peak.toFixed(4), rms: +Math.sqrt(sum / (buf.length * buf.numberOfChannels)).toFixed(4) };
   }
 
   window.LORDAudio = {
