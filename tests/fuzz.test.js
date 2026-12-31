@@ -7,7 +7,7 @@ let crashes = 0, maxw = 0, widest = '', titles = new Set(), total = 0;
 const wid = t => Math.max(...t.split('\r\n').map(l => [...l].length));
 for (let seed = 0; seed < seeds; seed++) {
   let buf = ''; const s = new Session(t => { buf += t; }, () => {});
-  for (const l of ['fuzz' + seed, 'secret', 'secret']) s.input(l + '\r');
+  for (const l of ['fuzz' + seed, 'secretpw', 'secretpw']) s.input(l + '\r');
   const P = s.P; P.l = 1 + seed * 4;
   for (let i = 0; i < steps; i++) {
     try {

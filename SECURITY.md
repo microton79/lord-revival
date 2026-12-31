@@ -46,6 +46,8 @@ Node.js runtime inside the container.
 | Passwords | per-user 64-bit salt, `crypto.scryptSync(pw, salt, 32)`, compared with `crypto.timingSafeEqual` |
 | Login attempts | 3 tries per session, then the session ends |
 | Session ids | 96 bits from `crypto.randomBytes`, `[a-z0-9]{8,64}` only, never cookies |
+| Session transport | the id travels in the `X-Lord-Sid` request header from `sessionStorage` — never in a URL, so it cannot end up in history, proxy logs or a pasted link; `/out` without the header is a `400` |
+| Login throttling | a hero that fails 8 times inside 15 minutes is locked for 10; an address that fails 30 times inside 15 minutes is locked for 15 (in memory, cleared on restart) |
 | Path traversal | static files are whitelisted by name regex and served only from `public/` |
 | Terminal output | player input is filtered to printable characters, so ANSI/control-sequence injection into another player's terminal is not possible |
 | HTML injection | every interpolation into the DOM goes through an escaper (`&`, `<`, `>`, `"`) |
@@ -61,21 +63,22 @@ These are known and deliberate; a report about them is not a vulnerability.
 1. **Telnet is plain text.** A telnet player's handle and password cross the
    network unencrypted. If that matters to you, play in the browser over HTTPS
    and treat the telnet door as LAN-only.
-2. **A session id in a URL is a bearer token.** `?sid=…` exists so a hero can be
-   resumed on a second screen; anyone holding that URL holds the session.
-   `Referrer-Policy: no-referrer` keeps it from leaking to third parties, but do
-   not paste it into chats or public logs. Session ids are rotated on demand
-   only — there is no server-side expiry while the world is running.
+2. **A live session id is a bearer token.** It is random, kept in
+   `sessionStorage` and sent in the `X-Lord-Sid` header, so it no longer appears
+   in URLs, history or proxy logs — but anything that can read the page's storage
+   holds the session. There is no server-side expiry while the world is running.
 3. **8 concurrent sessions per IP.** Behind the public door every player looks
    like `127.0.0.1`, so the cap is global there. This limits flooding but also
    means a small crowd shares the budget.
-4. **Short passwords are allowed.** The minimum is 4 characters and there is no
-   complexity rule — it is a fantasy game, not a bank.
+4. **Passwords only have to be 8 characters.** There is no complexity rule — it
+   is a fantasy game, not a bank — and there is still no recovery route.
 5. **`scrypt` runs synchronously.** One login attempt occupies the event loop
-   for ~25 ms. With the 3-try cap and the session limit this is not exploitable
-   at hobby scale, but a large sustained login flood would slow the whole door.
-6. **No per-IP rate limiting.** Node's own connection handling plus the caps
-   above are all the throttling there is.
+   for ~25 ms. With the 3-try cap, the login throttle and the session limit this
+   is not exploitable at hobby scale, but a large sustained login flood would
+   slow the whole door.
+6. **Throttling state is in memory.** A restart or a deploy clears the failure
+   counters, so an attacker patient enough to outlive a restart pays nothing
+   extra. Persistent throttling would need a store the door does not have.
 
 ## Maintainer routine
 

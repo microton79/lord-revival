@@ -3,7 +3,7 @@ const { Session, _balance: B } = require('../game');
 const ART = require('../art');
 const strip = s => s.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
 let buf = ''; const s = new Session(t => { buf += t; }, () => {});
-s.input('hirer\r'); s.input('secret\r'); s.input('secret\r');
+s.input('hirer\r'); s.input('secretpw\r'); s.input('secretpw\r');
 const scr = () => strip(buf.slice(buf.lastIndexOf('\x1b[2J')));
 const wid = t => Math.max(...t.split('\r\n').map(l => [...l].length));
 const key = k => { buf = ''; s.input(k); return scr(); };

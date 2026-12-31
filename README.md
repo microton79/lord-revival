@@ -141,10 +141,12 @@ npm test
 
 ## Security
 
-No runtime dependencies, scrypt-hashed passwords, escaped output, hardening
-headers and a `0600` world file — the details, the accepted risks (telnet is
-plain text, a `?sid=` URL is a bearer token) and how to report a problem
-privately are in [SECURITY.md](SECURITY.md).
+No runtime dependencies, scrypt-hashed passwords (8 characters minimum), a
+login throttle, escaped output, hardening headers and a `0600` world file. The
+session id lives in `sessionStorage` and travels in a request header, never in a
+URL. The details, the accepted risks (telnet is plain text, throttling state is
+in memory) and how to report a problem privately are in
+[SECURITY.md](SECURITY.md).
 
 ## Balance
 

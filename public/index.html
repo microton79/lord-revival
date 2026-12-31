@@ -200,44 +200,90 @@ function scrollDown() {
 }
 
 // ---- connection: survives phone sleep / tab switching ---------------------------------
+// The sid is a bearer token, so it is kept in sessionStorage and sent in a header —
+// never in the URL, where it would end up in history, logs and pasted links.
 let sid = sessionStorage.getItem('lord_sid') || '';
-if (!/^[a-z0-9]{8,64}$/.test(sid)) {
-  sid = Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2, '0')).join('');
-  sessionStorage.setItem('lord_sid', sid);
+if (!/^[a-z0-9]{8,64}$/.test(sid)) sid = newSid();
+function newSid() {
+  const s = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+  sessionStorage.setItem('lord_sid', s);
+  return s;
 }
-let es = null, tries = 0, ended = false;
+let running = false, tries = 0, ended = false, conflicts = 0, ac = null;
+// a reload or a navigation closes the old stream; drop the socket at once so the server
+// does not keep thinking this hero is still open in another tab
+addEventListener('pagehide', () => { if (ac) ac.abort(); });
 function note(msg) { bar.textContent = msg; bar.classList.add('on'); }
 function clearNote() { bar.classList.remove('on'); }
 
+// EventSource cannot send headers, so the stream is read from fetch() directly and
+// the SSE frames are parsed here.
+async function stream(onEvent, onOpen, signal) {
+  const r = await fetch('out', { headers: { 'X-Lord-Sid': sid }, cache: 'no-store', signal });
+  if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+  onOpen();
+  const rd = r.body.getReader(), dec = new TextDecoder();
+  let b = '';
+  for (;;) {
+    const { value, done } = await rd.read();
+    if (done) return;
+    b += dec.decode(value, { stream: true });
+    let i;
+    while ((i = b.indexOf('\n\n')) >= 0) {
+      const frame = b.slice(0, i); b = b.slice(i + 2);
+      let ev = 'message', data = '';
+      for (const line of frame.split('\n')) {
+        if (line.startsWith('data:')) data += line.slice(5).replace(/^ /, '');
+        else if (line.startsWith('event:')) ev = line.slice(6).trim();
+      }
+      if (data !== '' || ev !== 'message') onEvent(ev, data);
+    }
+  }
+}
+
+function byeNow() {
+  ended = true; sessionStorage.removeItem('lord_sid');
+  feed('\r\n\x1b[90m[connection closed - tap or press a key to play again]\x1b[0m\r\n');
+  note('session closed · reload to start a new hero');
+}
+
 function connect() {
-  es = new EventSource('out?sid=' + sid);
-  es.onopen = () => { tries = 0; clearNote(); };
-  es.onmessage = e => {
-    let t; try { t = JSON.parse(e.data); } catch (err) { return; }
+  if (running || ended) return;
+  running = true;
+  ac = new AbortController();
+  stream((ev, data) => {
+    if (ev === 'bye') return byeNow();
+    let t; try { t = JSON.parse(data); } catch (err) { return; }
     if (typeof t === 'string') feed(t);
-  };
-  // server ended the session on purpose (quit / realm full)
-  es.addEventListener('bye', () => {
-    ended = true; es.close(); sessionStorage.removeItem('lord_sid');
-    feed('\r\n\x1b[90m[connection closed - tap or press a key to play again]\x1b[0m\r\n');
-    note('session closed · reload to start a new hero');
-  });
-  // network hiccup, phone slept, Wi-Fi changed: EventSource retries by itself,
-  // and the server keeps the hero online for a grace period, so we resume in place.
-  es.onerror = () => {
-    if (ended) return;
-    tries++;
-    if (es.readyState === EventSource.CLOSED) {
-      if (tries <= 6) { note('reconnecting… (' + tries + ')'); setTimeout(connect, Math.min(1000 * tries, 6000)); }
-      else note('connection lost · reload the page');
-    } else note('reconnecting…');
-  };
+  }, () => { tries = 0; conflicts = 0; clearNote(); }, ac.signal)
+    .catch(err => {
+      if (err.status === 409 && conflicts < 2) {
+        // almost always a reload whose previous connection the server has not reaped yet
+        conflicts++; note('reconnecting…'); setTimeout(connect, 600); return;
+      }
+      if (err.status === 409) { note('that hero is open in another tab'); ended = true; }
+      else if (err.status === 429) note('the realm is full · try again in a minute');
+      else if (err.status === 400) { sid = newSid(); note('new session'); }
+      else {
+        tries++;
+        if (tries > 6) note('connection lost · reload the page');
+      }
+    })
+    .finally(() => {
+      running = false;
+      // network hiccup, phone slept, Wi-Fi changed: the server keeps the hero online
+      // for a grace period, so reconnecting with the same sid resumes in place.
+      if (!ended && tries <= 6) {
+        note('reconnecting…' + (tries ? ' (' + tries + ')' : ''));
+        setTimeout(connect, tries ? Math.min(1000 * tries, 6000) : 300);
+      }
+    });
 }
 connect();
 
 // keep the session alive while the page is hidden; reconnect when it comes back
 document.addEventListener('visibilitychange', () => {
-  if (!ended && !document.hidden && es && es.readyState === EventSource.CLOSED) connect();
+  if (!ended && !document.hidden && !running) connect();
 });
 
 let buf = '', sending = false;
@@ -246,7 +292,7 @@ async function flush() {
   while (buf) {
     const b = buf; buf = '';
     try {
-      const r = await fetch('in?sid=' + sid, { method: 'POST', body: b, keepalive: true });
+      const r = await fetch('in', { method: 'POST', headers: { 'X-Lord-Sid': sid }, body: b, keepalive: true });
       if (r.status === 410) note('session gone · reload the page');
     } catch (e) { break; }
   }

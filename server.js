@@ -25,7 +25,7 @@ net.createServer(sock => {
   sock.setNoDelay(true);
   // IAC WILL ECHO, IAC WILL SGA, IAC DO SGA -> client switches to character mode
   sock.write(Buffer.from([255, 251, 1, 255, 251, 3, 255, 253, 3]));
-  const s = new Session(t => { if (sock.writable) sock.write(t); }, () => sock.end());
+  const s = new Session(t => { if (sock.writable) sock.write(t); }, () => sock.end(), null, { ip: String(ip).replace(/^::ffff:/, '') });
   let st = 0; // 0 data, 1 after IAC, 2 after WILL/WONT/DO/DONT, 3 in subnegotiation, 4 IAC inside subnegotiation
   sock.on('data', d => {
     const bytes = [];
@@ -95,6 +95,13 @@ function atlas() {
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
   const ip = req.socket.remoteAddress;
+  // The session id is a bearer token, so it never travels in a URL: no browser
+  // history, no proxy log, no accidental paste into a chat window. It arrives in a
+  // request header the client sets from sessionStorage.
+  const sidOf = () => {
+    const h = req.headers['x-lord-sid'];
+    return typeof h === 'string' && /^[a-z0-9]{8,64}$/.test(h) ? h : '';
+  };
 
   if (req.method === 'GET' && (u.pathname === '/' || u.pathname === '/play')) { return file(res, path.join(PUB, 'play.html')); }
   if (req.method === 'GET' && u.pathname === '/classic') { return file(res, path.join(PUB, 'index.html')); }
@@ -109,10 +116,13 @@ http.createServer((req, res) => {
   }
 
   if (req.method === 'GET' && u.pathname === '/out') {
-    const sid = u.searchParams.get('sid') || '';
-    if (!/^[a-z0-9]{8,64}$/.test(sid)) { head(res, 400); res.end(); return; }
+    const sid = sidOf();
+    if (!sid) { head(res, 400); res.end(); return; }
     const rec = web.get(sid);
-    if (rec && !rec.closed && rec.res) { head(res, 409); res.end(); return; } // live in another tab
+    // a socket the browser has already dropped is not "another tab" — a reload or a
+    // navigation closes the old stream fractions of a second before the new request
+    const live = rec && !rec.closed && rec.res && !rec.res.destroyed && !rec.res.writableEnded;
+    if (live) { head(res, 409); res.end(); return; } // genuinely open elsewhere
     if (rec) {
       // resuming inside the grace window
       clearTimeout(rec.timer); rec.timer = null;
@@ -148,13 +158,15 @@ http.createServer((req, res) => {
           if (o.t === 'screen' || o.t === 'ask') cur.ui = o;
           const r = cur.res;
           if (r && !r.writableEnded) r.write('event: ui\ndata: ' + JSON.stringify(o) + '\n\n');
-        }
+        },
+        { ip: String(ip).replace(/^::ffff:/, '') }
       );
       web.set(sid, cur);
-    } else if (cur.ui) {
-      res.write('event: ui\ndata: ' + JSON.stringify(cur.ui) + '\n\n');   // repaint the screen we left
-    } else if (cur.buf) {
-      res.write('data: ' + JSON.stringify(CLS + cur.buf) + '\n\n');   // repaint the screen we left
+    } else {
+      // repaint what we left: raw terminal bytes for the 78-column client, the
+      // structured screen for the graphical one (each ignores the other)
+      if (cur.buf) res.write('data: ' + JSON.stringify(CLS + cur.buf) + '\n\n');
+      if (cur.ui) res.write('event: ui\ndata: ' + JSON.stringify(cur.ui) + '\n\n');
     }
     const ping = setInterval(() => { if (!res.writableEnded) res.write(': ping\n\n'); }, 15000);
     req.on('close', () => {
@@ -168,7 +180,7 @@ http.createServer((req, res) => {
   }
 
   if (req.method === 'POST' && u.pathname === '/in') {
-    const rec = web.get(u.searchParams.get('sid'));
+    const rec = web.get(sidOf());
     if (!rec || rec.closed) { head(res, 410); res.end(); return; }
     let body = '';
     req.on('data', c => { body += c; if (body.length > 1024) req.destroy(); });

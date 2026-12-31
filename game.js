@@ -37,6 +37,31 @@ const checkPw = (p, pw) => crypto.timingSafeEqual(hashPw(pw, p.salt), Buffer.fro
 const nm = s => (s.length > 18 ? s.slice(0, 17) + '.' : s).padEnd(18);
 const plain = s => s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');   // for the graphical client's structured feed
 
+// ---- login throttling -------------------------------------------------------
+// The door is open to the internet: without this, a wrong-password oracle is a free
+// brute-force rig (three tries per connection, reconnect, repeat). Counters live in
+// memory only — a restart clears them, which is fine; they exist to slow an attacker
+// down, not to survive one.
+const FAIL = new Map(), IPFAIL = new Map();   // handle / address -> { n, t, until }
+const FMAX = 8, FWIN = 15 * 60e3, FLOCK = 10 * 60e3;    // per hero
+const IMAX = 30, IWIN = 15 * 60e3, ILOCK = 15 * 60e3;   // per address, all heroes
+const lockLeft = (map, k) => {
+  const r = k && map.get(k);
+  if (!r) return 0;
+  const left = r.until - Date.now();
+  if (left > 0) return Math.ceil(left / 60e3);
+  if (Date.now() - r.t > FWIN) map.delete(k);
+  return 0;
+};
+const bump = (map, k, max, win, lock) => {
+  if (!k) return;
+  const r = map.get(k) || { n: 0, t: Date.now(), until: 0 };
+  if (Date.now() - r.t > win) { r.n = 0; r.t = Date.now(); }
+  if (++r.n >= max) { r.until = Date.now() + lock; r.n = 0; r.t = Date.now(); }
+  map.set(k, r);
+  if (map.size > 5000) for (const [key, v] of map) if (v.until < Date.now() && Date.now() - v.t > win) map.delete(key);
+};
+
 function mon(L, m = 1) {
   return {
     n: MON[L - 1],
@@ -125,10 +150,11 @@ const chatLogs = { tavern: [], gardens: [], shades: [] };
 
 // ---- session ----------------------------------------------------------------
 class Session {
-  constructor(send, end, ui) {
+  constructor(send, end, ui, env) {
     this.send = send;
     this.end = end;
     this.ui = ui || null;      // optional structured screen feed for the graphical client
+    this.ip = (env && env.ip) || '';   // for login throttling
     this.P = null;
     this.key = null;
     this.mode = 'key';
@@ -274,8 +300,13 @@ class Session {
   }
 
   askPw(p, n) {
+    const ip = this.ip, hk = p.h.toLowerCase();
+    const wait = lockLeft(FAIL, hk) || lockLeft(IPFAIL, ip);
+    if (wait) return this.quit(`Too many wrong passwords. Try again in ${wait} minute${wait > 1 ? 's' : ''}.\n`);
     this.ask('Password: ', { secret: true }, pw => {
-      if (checkPw(p, pw)) return this.enter(p);
+      if (checkPw(p, pw)) { FAIL.delete(hk); return this.enter(p); }
+      bump(FAIL, hk, FMAX, FWIN, FLOCK);
+      bump(IPFAIL, ip, IMAX, IWIN, ILOCK);
       if (n >= 2) return this.quit('Too many tries.\n');
       this.out('Wrong password.\n');
       this.askPw(p, n + 1);
@@ -285,7 +316,8 @@ class Session {
   register(h) {
     this.out(col('g', 'New hero! Choose a password.') + '\n');
     this.ask('Password: ', { secret: true }, pw => {
-      if (pw.length < 4) { this.out('At least 4 characters.\n'); return this.register(h); }
+      if (pw.length < 8) { this.out('At least 8 characters.\n'); return this.register(h); }
+      if (pw.toLowerCase() === h.toLowerCase()) { this.out('Not your own handle.\n'); return this.register(h); }
       this.ask('Repeat:   ', { secret: true }, pw2 => {
         if (pw2 !== pw) { this.out('Passwords differ.\n'); return this.register(h); }
         const key = h.toLowerCase();

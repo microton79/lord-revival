@@ -1252,14 +1252,18 @@
   }
 
   // ---------------------------------------------------------------- network
-  // ?sid=<id> reuses a session the server already knows (handy for a second screen or a script);
-  // otherwise every page load starts a fresh one
-  const sid = (location.search.match(/[?&]sid=([a-z0-9]{8,64})/) || [])[1]
-    || Math.random().toString(36).slice(2) + Date.now().toString(36);
-  let es = null;
+  // The sid is a bearer token: it lives in sessionStorage and travels in a header,
+  // never in a URL (that would leak it into history, logs and pasted links).
+  let sid = sessionStorage.getItem('lord_sid') || '';
+  if (!/^[a-z0-9]{8,64}$/.test(sid)) sid = newSid();
+  function newSid() {
+    const s = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+    sessionStorage.setItem('lord_sid', s);
+    return s;
+  }
 
   function post(body) {
-    return fetch('in?sid=' + encodeURIComponent(sid), { method: 'POST', body, keepalive: true })
+    return fetch('in', { method: 'POST', headers: { 'X-Lord-Sid': sid }, body, keepalive: true })
       .catch(() => { toast('Network hiccup — try that again.'); });
   }
   function sendKey(k) { if (!S.connected) { S.queue.push(k); setBadge('connecting…', ''); return; } lunge(); post(k); }
@@ -1281,43 +1285,99 @@
     if (E.askInput) E.askInput.focus({ preventScroll: true });
   }
 
-  function connect() {
-    es = new EventSource('out?sid=' + encodeURIComponent(sid));
-    es.addEventListener('ui', ev => {
-      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-      (window.__ui = window.__ui || []).push(m.t + (m.title ? ':' + m.title : ''));
-      if (m.t === 'screen') renderScreen(m);
-      else if (m.t === 'text') {
-        // The server still mirrors every screen to the terminal as ANSI text.  The
-        // screen itself already arrived as a structured event, so only keep the short
-        // narrative lines (hits, loot, gossip) and drop the repainted screens.
-        const body = m.s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
-        const isRepaint = /[\u2550\u2551\u2552\u2500\u2502\u250c\u2510\u2514\u2518]/.test(body)
-          || body.split('\n').length > 5 || body.length > 220;
-        if (S.mode === 'boot') { if (!isRepaint) { S.boot.push(m.s); renderBoot(); } }
-        else {
-          // a rejected name or password must say so where the player is looking
-          const bad = body.match(/(Wrong password[^\n]*|At least \d+ characters[^\n]*|Passwords differ[^\n]*|2-16 letters[^\n]*|not a valid[^\n]*|taken[^\n]*)/i);
-          const inline = !!(bad && S.mode === 'line');
-          if (inline) {
-            askNote(bad[1].trim());
-            if (E.askInput) E.askInput.focus({ preventScroll: true });
-          } else if (!isRepaint) {
-            body.split(/\r?\n/).map(x => x.trim()).filter(Boolean).slice(-3).forEach(x => toast(x));
-          }
+  function onUi(m) {
+    (window.__ui = window.__ui || []).push(m.t + (m.title ? ':' + m.title : ''));
+    if (m.t === 'screen') renderScreen(m);
+    else if (m.t === 'text') {
+      // The server still mirrors every screen to the terminal as ANSI text.  The
+      // screen itself already arrived as a structured event, so only keep the short
+      // narrative lines (hits, loot, gossip) and drop the repainted screens.
+      const body = m.s.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+      const isRepaint = /[\u2550\u2551\u2552\u2500\u2502\u250c\u2510\u2514\u2518]/.test(body)
+        || body.split('\n').length > 5 || body.length > 220;
+      if (S.mode === 'boot') { if (!isRepaint) { S.boot.push(m.s); renderBoot(); } }
+      else {
+        // a rejected name or password must say so where the player is looking
+        const bad = body.match(/(Wrong password[^\n]*|At least \d+ characters[^\n]*|Not your own handle[^\n]*|Passwords differ[^\n]*|2-16 letters[^\n]*|not a valid[^\n]*|taken[^\n]*)/i);
+        const inline = !!(bad && S.mode === 'line');
+        if (inline) {
+          askNote(bad[1].trim());
+          if (E.askInput) E.askInput.focus({ preventScroll: true });
+        } else if (!isRepaint) {
+          body.split(/\r?\n/).map(x => x.trim()).filter(Boolean).slice(-3).forEach(x => toast(x));
         }
-      } else if (m.t === 'ask') {
-        if (S.mode === 'boot') renderBoot();
-        applyAsk(m);
       }
-    });
-    es.addEventListener('bye', () => {
-      S.connected = false; setBadge('disconnected', 'bad');
-      toast('The session ended. Reload to begin again.');
-    });
-    es.onopen = () => { S.connected = true; setBadge('connected', 'ok'); flushQueue(); };
-    es.onerror = () => { setBadge('reconnecting…', 'bad'); };
-    es.onmessage = () => {};
+    } else if (m.t === 'ask') {
+      if (S.mode === 'boot') renderBoot();
+      applyAsk(m);
+    }
+  }
+
+  // EventSource cannot send a header, so the stream is read straight from fetch().
+  async function stream(onEvent, onOpen, signal) {
+    const r = await fetch('out', { headers: { 'X-Lord-Sid': sid }, cache: 'no-store', signal });
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
+    onOpen();
+    const rd = r.body.getReader(), dec = new TextDecoder();
+    let b = '';
+    for (;;) {
+      const { value, done } = await rd.read();
+      if (done) return;
+      b += dec.decode(value, { stream: true });
+      let i;
+      while ((i = b.indexOf('\n\n')) >= 0) {
+        const frame = b.slice(0, i); b = b.slice(i + 2);
+        let ev = 'message', data = '';
+        for (const line of frame.split('\n')) {
+          if (line.startsWith('data:')) data += line.slice(5).replace(/^ /, '');
+          else if (line.startsWith('event:')) ev = line.slice(6).trim();
+        }
+        if (data !== '' || ev !== 'message') onEvent(ev, data);
+      }
+    }
+  }
+
+  let running = false, tries = 0, ended = false, conflicts = 0, ac = null;
+  // a reload or a navigation closes the old stream; drop the socket immediately so the
+  // server does not think this hero is still open in another tab
+  window.addEventListener('pagehide', () => { if (ac) ac.abort(); });
+  function connect() {
+    if (running || ended) return;
+    running = true;
+    ac = new AbortController();
+    stream((ev, data) => {
+      if (ev === 'bye') {
+        ended = true; S.connected = false; setBadge('disconnected', 'bad');
+        sessionStorage.removeItem('lord_sid');
+        toast('The session ended. Reload to begin again.');
+        return;
+      }
+      let m; try { m = JSON.parse(data); } catch (e) { return; }
+      if (!m || typeof m !== 'object') return;   // raw terminal frames are for /classic
+      onUi(m);
+    }, () => { tries = 0; conflicts = 0; S.connected = true; setBadge('connected', 'ok'); flushQueue(); }, ac.signal)
+      .catch(err => {
+        S.connected = false;
+        if (err.status === 409 && conflicts < 2) {
+          // usually a reload whose previous connection the server has not reaped yet
+          conflicts++; setBadge('reconnecting…', '');
+          setTimeout(connect, 600);
+          return;
+        }
+        if (err.status === 409) { ended = true; setBadge('open in another tab', 'bad'); toast('That hero is already open in another tab.'); }
+        else if (err.status === 429) { ended = true; setBadge('realm full', 'bad'); toast('The realm is full right now — try again in a minute.'); }
+        else if (err.status === 400) { sid = newSid(); setBadge('new session', ''); }
+        else { tries++; setBadge('reconnecting…', 'bad'); }
+      })
+      .finally(() => {
+        running = false;
+        if (!ended && tries <= 6) {
+          if (!tries) setBadge('connecting…', '');
+          setTimeout(connect, tries ? Math.min(1000 * tries, 6000) : 300);
+        } else if (!ended) {
+          setBadge('disconnected', 'bad'); toast('Connection lost. Reload to continue.');
+        }
+      });
   }
 
   function setBadge(txt, cls) {
