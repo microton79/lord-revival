@@ -53,6 +53,11 @@ The dragon needs the Dragonfang plus at least the Mithril Coat (about 60% win ch
 - `data/world.json` the world (created on first start; delete it to reset), `data/lotgd-creatures-all.json` all LotGD creatures
 - `tools/build_bestiary.py`, `tools/sprite-sheet.py` (renders every sprite as a PNG contact sheet, needs Pillow), `sim/balance-sim.js`, `tests/`, `NOTICE-LotGD.md` (credits and license terms)
 
+## License
+
+CC BY-NC-SA 2.0 — see `LICENSE` and `NOTICE-LotGD.md`. Non-commercial, attribution required, modified versions shared
+under the same license.
+
 ## Notes
 
 - Passwords travel unencrypted over telnet and plain HTTP. Fine for a LAN or a game night; use a TLS proxy or an SSH tunnel

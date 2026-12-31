@@ -1,0 +1,31 @@
+# License
+
+**LORD Revival — an unofficial fan remake. Non-commercial, share-alike, attribution required.**
+
+This project mixes code written for this project with content adapted from
+*Legend of the Green Dragon* (see `NOTICE-LotGD.md` for exactly what came from
+where). Because the adapted parts are licensed under **Creative Commons
+Attribution-NonCommercial-ShareAlike 2.0**, the project as a whole is released
+under the same license:
+
+**CC BY-NC-SA 2.0** — <https://creativecommons.org/licenses/by-nc-sa/2.0/legalcode>
+
+In short:
+
+- **Attribution** — keep `NOTICE-LotGD.md` (and the in-game Credits screen) with
+  any copy or fork, and credit the original *Legend of the Red Dragon*
+  (Seth Able Robinson, 1989) and *Legend of the Green Dragon*
+  (Eric Stevens & JT Traub, DragonPrime Development Team).
+- **NonCommercial** — no selling it, no ads, no paid servers.
+- **ShareAlike** — if you publish a modified version, publish its source under
+  this same license.
+
+If people outside your family and social circle play a modified version on a
+public server, the LotGD license asks that you make that version's source
+available on request.
+
+The names, characters and settings of the original games belong to their
+owners. This is a fan project, not affiliated with or endorsed by them.
+
+*This is a plain-language summary, not legal advice — the linked license text is
+what actually applies.*
