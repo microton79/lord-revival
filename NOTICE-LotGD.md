@@ -35,7 +35,9 @@ https://github.com/jimlunsford/lotgd and https://github.com/BlackScorp/logd.
   Waterfall - but all code, prose, riddles and numbers here are written for this project; no module source, text or art
   was copied.
 - The stables and the mercenary camp are original designs that only follow the idea of LotGD's `stables.php` and
-  `mercenarycamp.php`; no LotGD text or data is used there.
+  `mercenarycamp.php`; no LotGD text or data is used there. The same goes for the apothecary (`apothecary.php`), the
+  daily job board (`dailyjobs.php`) and the arm-wrestling wager in the tavern: the mechanics are the familiar ones,
+  the potions, job lists, odds and wording are this project's own.
 - Not adapted: the flirting and marriage scenes and the remaining community modules (gold mine, five-sixes game,
   outhouse, petition, ...).
 - LotGD's stat values are not used; monsters follow this game's own scaling. 15 creatures that joke about other
