@@ -5,7 +5,7 @@
 // so a 16x12 sprite takes 16 columns x 6 text rows.
 //
 // Palette: every letter is a base colour. render() adds light from the top-left (lit and shaded edges) and
-// then quantizes to the xterm 256 colours. Terminals that cannot do that get 16 colours with LORD_COLORS=16.
+// then quantizes to the xterm 256 colours. Set LORD_COLORS=16 for plain 16-colour output.
 //   . transparent  k black  d dark gray  w gray  W white  r/R red  g/G green  y brown  Y gold  b/B blue
 //   m purple  M pink  c/C cyan  s tan skin  S light skin  h brown hair  n dark brown  l parchment  o orange
 const RGB = {

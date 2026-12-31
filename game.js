@@ -1,6 +1,6 @@
 'use strict';
 // LORD Revival - multiplayer game engine.
-// A Session is one connected terminal (telnet socket or browser). It only needs
+// A Session is one connected client (a browser stream). It only needs
 // send(text) and end(); all game logic lives here and talks ANSI.
 const crypto = require('crypto');
 const { W, save } = require('./db');

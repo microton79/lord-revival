@@ -11,7 +11,7 @@ form: [Report a vulnerability](https://github.com/microton79/lord-revival/securi
 (Security → Advisories → *Report a vulnerability*). Expect an answer within a
 week; this is a one-person project, not a product with an SLA.
 
-Include the version/commit, the page or telnet command involved, and a short
+Include the version/commit, the page involved, and a short
 reproduction. Anything that lets a player read another hero's password hash,
 take over another session, or make the server serve files outside `public/` is
 treated as a real bug.
@@ -22,7 +22,7 @@ In scope
 
 - the Node server (`server.js`), the game engine (`game.js`), persistence (`db.js`)
 - both web clients (`public/index.html`, `public/play.html` + `public/assets/`)
-- the telnet door and the HTTP door
+- the HTTP door
 - the `Dockerfile` and anything that ships in a release
 
 Out of scope
@@ -60,9 +60,10 @@ Node.js runtime inside the container.
 
 These are known and deliberate; a report about them is not a vulnerability.
 
-1. **Telnet is plain text.** A telnet player's handle and password cross the
-   network unencrypted. If that matters to you, play in the browser over HTTPS
-   and treat the telnet door as LAN-only.
+1. **Cleartext HTTP.** Self-hosted, the transport is plain HTTP: a player's
+   handle and password cross the LAN unencrypted. Put it behind a
+   TLS-terminating reverse proxy before it leaves the network, or use a
+   throwaway password on the LAN.
 2. **A live session id is a bearer token.** It is random, kept in
    `sessionStorage` and sent in the `X-Lord-Sid` header, so it no longer appears
    in URLs, history or proxy logs — but anything that can read the page's storage

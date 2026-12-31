@@ -1,8 +1,7 @@
 'use strict';
-// LORD Revival server: one game, two doors.
-//   telnet  -> classic BBS feel (any telnet client, PuTTY, nc)
-//   http    -> browser terminal (public/index.html, Server-Sent Events + POST)
-const net = require('net');
+// LORD Revival server: the game, served to two browser clients.
+//   /play     -> graphical client (public/play.html, Server-Sent Events + POST)
+//   /classic  -> 78-column terminal client (public/index.html)
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -10,39 +9,12 @@ const { flush } = require('./db');
 const { Session } = require('./game');
 
 const HOST = process.env.HOST || '0.0.0.0';
-const TPORT = +process.env.TELNET_PORT || 2323;
 const HPORT = +process.env.HTTP_PORT || 8080;
 
 // At most 8 simultaneous connections per IP.
 const MAXIP = 8, ips = new Map();
 const take = ip => { const n = ips.get(ip) || 0; if (n >= MAXIP) return false; ips.set(ip, n + 1); return true; };
 const give = ip => { const n = (ips.get(ip) || 1) - 1; if (n) ips.set(ip, n); else ips.delete(ip); };
-
-// ---- telnet -------------------------------------------------------------------
-net.createServer(sock => {
-  const ip = sock.remoteAddress;
-  if (!take(ip)) { sock.end('Too many connections.\r\n'); return; }
-  sock.setNoDelay(true);
-  // IAC WILL ECHO, IAC WILL SGA, IAC DO SGA -> client switches to character mode
-  sock.write(Buffer.from([255, 251, 1, 255, 251, 3, 255, 253, 3]));
-  const s = new Session(t => { if (sock.writable) sock.write(t); }, () => sock.end(), null, { ip: String(ip).replace(/^::ffff:/, '') });
-  let st = 0; // 0 data, 1 after IAC, 2 after WILL/WONT/DO/DONT, 3 in subnegotiation, 4 IAC inside subnegotiation
-  sock.on('data', d => {
-    const bytes = [];
-    for (const b of d) {
-      if (st === 0) { if (b === 255) st = 1; else bytes.push(b); }
-      else if (st === 1) { if (b === 255) { bytes.push(255); st = 0; } else if (b >= 251 && b <= 254) st = 2; else if (b === 250) st = 3; else st = 0; }
-      else if (st === 2) st = 0;
-      else if (st === 3) { if (b === 255) st = 4; }
-      else st = b === 240 ? 0 : 3;
-    }
-    if (bytes.length) s.input(Buffer.from(bytes).toString('utf8'));
-  });
-  let done = false;
-  const bye = () => { if (done) return; done = true; give(ip); s.close(); };
-  sock.on('close', bye);
-  sock.on('error', bye);
-}).listen(TPORT, HOST, () => console.log(`telnet : port ${TPORT}`));
 
 // ---- web ----------------------------------------------------------------------
 // sid -> rec { s, ip, res, timer, closed }.  A dropped stream (phone sleeps, tab

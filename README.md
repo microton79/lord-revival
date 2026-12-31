@@ -2,7 +2,7 @@
 
 # LORD Revival
 
-**The BBS classic *Legend of the Red Dragon*, rebuilt as a shared, always-on multiplayer world — in a browser or over telnet.**
+**The BBS classic *Legend of the Red Dragon*, rebuilt as a shared, always-on multiplayer world — with a pixel-art client and the original 78-column screen.**
 
 [![Play online](https://img.shields.io/badge/%E2%96%B6_Play_online-lotrd.mryoung79.de-8b2e1f?style=for-the-badge)](https://lotrd.mryoung79.de/)
 
@@ -20,8 +20,8 @@ Play the real thing right now — no download, no account, just a hero name and 
 
 ### ▶ **[https://lotrd.mryoung79.de](https://lotrd.mryoung79.de/)**
 
-The same world is also reachable over telnet if you run it yourself (see [Installation](#installation)), and the
-78-column text client is online at <https://lotrd.mryoung79.de/classic>.
+The same world is served to two browser clients: the pixel-art UI at the link above, and the 78-column text client at
+<https://lotrd.mryoung79.de/classic>.
 
 ## Screenshots
 
@@ -37,7 +37,7 @@ The same world is also reachable over telnet if you run it yourself (see [Instal
 | The classic 78-column terminal | On a phone |
 |---|---|
 | [![Text client](docs/screenshots/classic.jpg)](docs/screenshots/classic.jpg) | [![Mobile](docs/screenshots/mobile.jpg)](docs/screenshots/mobile.jpg) |
-| **The telnet client** — real 256-colour block art, the way a BBS door should look. | **The browser client** adapts down to a phone in portrait. |
+| **The 78-column client** — real 256-colour block art, the way a BBS door should look. | **The browser client** adapts down to a phone in portrait. |
 
 ## What it is
 
@@ -76,25 +76,21 @@ Then open **http://localhost:8080**. That's it.
 
 - **Browser client:** <http://localhost:8080> — the pixel-art UI, works on phones.
 - **Terminal client:** <http://localhost:8080/classic> — the same 78-column text screen in a web terminal.
-- **Telnet:** `telnet localhost 2323`. The art uses block characters and 256 colours, so the terminal must be UTF-8 with
-  256-colour support. Windows: enable *Telnet Client* under *Windows Features*, or use PuTTY with connection type
-  *Telnet*. For a plainer terminal start the server with `LORD_COLORS=16`.
 
-Friends on your network use your machine's IP instead of `localhost` (allow ports 8080 and 2323 through the firewall).
+Friends on your network use your machine's IP instead of `localhost` (allow port 8080 through the firewall).
 
 ### Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `HTTP_PORT` | `8080` | Port for the browser client |
-| `TELNET_PORT` | `2323` | Port for the telnet server |
+| `HTTP_PORT` | `8080` | Port for the browser clients |
 | `HOST` | `0.0.0.0` | Bind address |
 | `LORD_DATA` | `data/world.json` | Path to the world save file |
 | `LORD_TONE` | — | `all` also includes the sillier creature set (229 total) |
 | `LORD_COLORS` | `256` | `16` for plainer terminal output |
 
 ```bash
-HTTP_PORT=8080 TELNET_PORT=2323 LORD_TONE=all node server.js
+HTTP_PORT=8080 LORD_TONE=all node server.js
 ```
 
 The world is a plain JSON file (`data/world.json`) created on first start — **delete it to reset the world.** Back it up
@@ -105,7 +101,7 @@ to keep one.
 ```bash
 docker build -t lord-revival .
 docker run -d --name lord-revival \
-  -p 8080:8080 -p 2323:2323 \
+  -p 8080:8080 \
   -v "$PWD/data:/app/data" \
   --restart unless-stopped \
   lord-revival
@@ -115,9 +111,9 @@ Mount `/app/data` or your world disappears with the container.
 
 ## Hosting it for friends
 
-`node server.js` is enough for a LAN, but the transport is plain HTTP and telnet — there is no TLS and **passwords are
+`node server.js` is enough for a LAN, but the transport is plain HTTP — there is no TLS and **passwords are
 sent unencrypted**. Before exposing it to the internet, put it behind a TLS-terminating reverse proxy (Caddy, nginx,
-Traefik, Nginx Proxy Manager) and, ideally, keep telnet on the LAN or tunnel it over SSH.
+Traefik, Nginx Proxy Manager).
 
 ```nginx
 location / {
@@ -144,8 +140,7 @@ npm test
 No runtime dependencies, scrypt-hashed passwords (8 characters minimum), a
 login throttle, escaped output, hardening headers and a `0600` world file. The
 session id lives in `sessionStorage` and travels in a request header, never in a
-URL. The details, the accepted risks (telnet is plain text, throttling state is
-in memory) and how to report a problem privately are in
+URL. The details, the accepted risks (throttling state is in memory) and how to report a problem privately are in
 [SECURITY.md](SECURITY.md).
 
 ## Balance
@@ -160,7 +155,7 @@ Dragonfang plus at least the Mithril Coat gives roughly a 60% chance; the full s
 
 | Path | What's in it |
 |---|---|
-| `server.js` | Telnet and web transports, sessions, static files |
+| `server.js` | HTTP transport, sessions, static files |
 | `game.js` | The game: town, forest, combat, masters, daily rollover |
 | `art.js`, `bestiary.js` | ANSI pixel art engine; the generated creature list |
 | `db.js` | JSON persistence (atomic writes) |
