@@ -4,6 +4,6 @@
   "description": "Unofficial multiplayer fan remake of the BBS door game Legend of the Red Dragon (browser, two clients)",
   "private": true,
   "main": "server.js",
-  "scripts": { "start": "node server.js", "test": "node tests/fuzz.test.js 2 2000 && node tests/stables.test.js && node tests/merc.test.js" },
+  "scripts": { "start": "node server.js", "test": "node tests/fuzz.test.js 2 2000 && node tests/stables.test.js && node tests/merc.test.js && node tests/mods.test.js" },
   "engines": { "node": ">=16" }
 }

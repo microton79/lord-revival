@@ -969,7 +969,8 @@
     if (art && art.startsWith('evt:')) {
       const m = { tavern: 'tavern', anvil: 'forge', board: 'board', pit: 'forest', wagon: 'forest', fortune: 'forest',
         trees: 'forest', stones: 'graveyard', grave: 'graveyard', crown: 'graveyard', dragon: 'lair', sword: 'forge',
-        fairy: 'forest', letter: 'board', wanted: 'board', ticket: 'board', banner: 'town' };
+        fairy: 'forest', letter: 'board', wanted: 'board', ticket: 'board', banner: 'town',
+        gnome: 'forest', waterfall: 'forest' };
       if (m[art.slice(4)]) return m[art.slice(4)];
     }
     if (art === 'dragon' || art === 'dragonDead') return 'lair';
@@ -980,7 +981,8 @@
     }
     if (/dragon|lair|hoard|cave/.test(t)) return 'lair';
     if (/forest|hunt|wood|glade|thicket|trail|wild/.test(t)) return 'forest';
-    if (/tavern|bard|ale|drink|arm wrestl|wager/.test(t)) return /arm wrestl|wager/.test(t) ? 'arena' : 'tavern';
+    // 'ale' is word-bounded so "Healer's hut" does not land in the tavern.
+    if (/tavern|bard|\bale\b|drink|arm wrestl|wager/.test(t)) return /arm wrestl|wager/.test(t) ? 'arena' : 'tavern';
     if (/weapon|armor|smith|forge|sharpen|reinforc/.test(t)) return 'forge';
     if (/healer|apothec|herb|potion|temple|shrine|mend/.test(t)) return 'temple';
     if (/bank|vault|deposit|withdraw/.test(t)) return 'vault';
@@ -1157,6 +1159,7 @@
 
   function renderScreen(scr) {
     window.__scr = scr;
+    window.__show = renderScreen;           // debug hook: drive a screen by hand
     S.chat = null;                          // a painted screen replaces the chat log
     const prevStats = S.stats;
     const prevArt = S.art;

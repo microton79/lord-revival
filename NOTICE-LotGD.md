@@ -29,9 +29,15 @@ https://github.com/jimlunsford/lotgd and https://github.com/BlackScorp/logd.
   themselves are new).
 - The Gardens (`gardens.php`: scene text, whispers room), the gossip scenes (`lovers_chat_violet.php`,
   `lovers_chat_seth.php`, with armor verdicts in place of charm verdicts) and the Gypsy Seer's tent and price (`gypsy.php`).
+- `mods.js`: the sky (two moons and the weather), Cedrik's lottery, Dag Durnick's bounty board, the blood bank, the
+  Riddling Gnome and the waterfall pool. The *mechanics* are ported from modules listed on lotgd.net - Moons
+  (JT Traub), Weather (Talisman), Cedrik's Lottery, Dag Durnick's Bounties, the Blood Bank, the Riddling Gnome and the
+  Waterfall - but all code, prose, riddles and numbers here are written for this project; no module source, text or art
+  was copied.
 - The stables and the mercenary camp are original designs that only follow the idea of LotGD's `stables.php` and
   `mercenarycamp.php`; no LotGD text or data is used there.
-- Not adapted: the flirting and marriage scenes, other modules (gold mine, five-sixes game, outhouse, bounties, ...).
+- Not adapted: the flirting and marriage scenes and the remaining community modules (gold mine, five-sixes game,
+  outhouse, petition, ...).
 - LotGD's stat values are not used; monsters follow this game's own scaling. 15 creatures that joke about other
   franchises or real people are left out by default (`EXCLUDE` in `tools/build_bestiary.py`), and 90 silly ones
   are skipped unless you start the server with `LORD_TONE=all` (`COMIC`).

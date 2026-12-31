@@ -6,6 +6,7 @@ const crypto = require('crypto');
 const { W, save } = require('./db');
 const ART = require('./art');
 const BEST = require('./bestiary');
+const MOD = require('./mods'); // modules ported from the LotGD module list, see NOTICE-LotGD.md
 const TONE_ALL = process.env.LORD_TONE === 'all'; // default: only the serious creatures
 
 const A = { x: '\x1b[0m', r: '\x1b[91m', g: '\x1b[92m', y: '\x1b[93m', c: '\x1b[96m', d: '\x1b[90m', cls: '\x1b[2J\x1b[H' };
@@ -401,9 +402,11 @@ class Session {
   // -- screens
   town() {
     const P = this.P;
+    this.dayRoll();
     if (P.day !== today()) this.newDay();
     const al = P.al.splice(0);
     save();
+    const sky = MOD.sky(today()), eff = MOD.skyEffect(sky);
     const rd = P.l < 12 && P.x >= NEED[P.l - 1];
     const who = ART.folk[R(0, ART.folk.length - 1)];
     this.screen('Town Square', [
@@ -414,6 +417,10 @@ class Session {
       `${WEAP[P.w][0]}, ${ARM[P.a][0]}`, '',
       P.l >= 12 ? col('r', 'The Red Dragon waits in the forest.') : rd ? col('y', 'Your master is waiting in the Training Hall.') : col('d', 'Woodsmoke, wet cobblestones, a distant roar.'),
       col('d', `You pass ${WHO[who]}.`),
+      '',
+      col('c', `${MOD.MOONS[0].n} is ${sky.v.n}; ${MOD.MOONS[1].n} is ${sky.l.n}.`),
+      col('d', sky.w.line),
+      ...(eff.length ? wrap(eff[0], 52).map(l => col('d', l)) : []),
       ]),
     ], [
       ['F', 'Dark Forest', () => this.forest()], ['H', "Healer's Hut", () => this.healer()], ['M', 'Training Hall', () => this.hall()],
@@ -424,17 +431,17 @@ class Session {
   }
 
   forest() {
-    const P = this.P, o = [];
+    const P = this.P, o = [], eff = MOD.skyEffect(MOD.sky(today()));
     if (P.ff > 0) o.push(['L', 'Look for something to kill', () => this.hunt()]);
     if (P.l >= 12) o.push(['D', 'Seek the Red Dragon', () => this.fight({ n: 'The Red Dragon', hp: DRAGON.hp, atk: DRAGON.atk, g: 0, x: 0, art: ART.dragon() }, 'dragon', () => this.dragonWin(), M => this.die(M))]);
     o.push(['T', 'Back to town', () => this.town()]);
-    this.screen('The Dark Forest', ['The trees close in around you.', `Forest fights left today: ${col('g', P.ff)} — refills in ${left(msToMidnight())}`, P.ff < 1 ? col('d', `You are too tired to hunt. The woods refill your strength in ${left(msToMidnight())}.`) : ''], o, ART.evt('forest'));
+    this.screen('The Dark Forest', ['The trees close in around you.', `Forest fights left today: ${col('g', P.ff)} — refills in ${left(msToMidnight())}`, P.ff < 1 ? col('d', `You are too tired to hunt. The woods refill your strength in ${left(msToMidnight())}.`) : '', ...eff.flatMap(l => wrap(l, 54)).map(l => col('d', l))], o, ART.evt('forest'));
   }
 
   hunt() {
     const P = this.P;
     P.ff--;
-    if (Math.random() < 0.12) return this.event();
+    if (Math.random() < 0.12 + MOD.sky(today()).ev) return this.event();
     const fate = P.fate; P.fate = null; // a fortune from the gypsy decides this fight
     const L = fate ? fate.L : Math.max(1, Math.min(12, P.l + R(-1, 1)));
     const pool = TONE_ALL ? BEST[L] : BEST[L].filter(x => !x.c);
@@ -443,7 +450,7 @@ class Session {
   }
 
   event() {
-    const P = this.P, m = mon(P.l), e = R(1, 14);
+    const P = this.P, m = mon(P.l), e = R(1, 16);
     if (e === 5) return this.fairyEvent();
     if (e === 6) return this.tavernEvent();
     if (e === 7) return this.wellEvent();
@@ -454,6 +461,8 @@ class Session {
     if (e === 12) return this.audreyEvent();
     if (e === 13) return this.foilwenchEvent();
     if (e === 14) return this.streamEvent();
+    if (e === 15) return this.gnomeEvent();
+    if (e === 16) return this.waterfallEvent();
     let k, t;
     if (e === 1) { k = 'purse'; P.gold += m.g * 2; t = ["You find a dead adventurer's purse", `with ${col('y', fmt(m.g * 2))} gold inside.`]; }
     else if (e === 2) { k = 'fairy'; P.hp = mhp(P); t = ['A fairy dances out of the mist', 'and mends every wound.']; }
@@ -702,6 +711,136 @@ class Session {
     this.screen('The Glowing Stream', lines, [['F', 'Back to the forest', () => this.forest()]], ART.evt('stream'));
   }
 
+  // ---- modules ported from the LotGD module list ------------------------------------------
+  // The Riddling Gnome, the Waterfall, Cedrik's Lottery, Dag Durnick's Bounties and the Blood
+  // Bank: mechanics from modules listed on lotgd.net, with the code and prose written for this
+  // project. Attribution in NOTICE-LotGD.md.
+
+  // Realm-wide chores for a fresh day: pay out the lottery, post Durnick's bounty.
+  dayRoll() {
+    const t = today();
+    if (W.roll === t) return;
+    W.roll = t;
+    const win = MOD.lotDraw(W, t);
+    if (win && win.paid) addNews(`${win.h} wins ${fmt(win.amount)} gold in Cedrik's lottery.`);
+    else if (win) addNews(`Nobody held a winning ticket: ${fmt(win.amount)} gold stays in the pot.`);
+    const n = MOD.dayNum(t);
+    if (W.bday !== t || !W.bclaim) { W.bday = t; W.bclaim = {}; }
+    save();
+  }
+
+  // Durnick posts one head per day, per level: the purse scaled to the hero's own rank, so a
+  // level 1 hero is not asked for a bat prince's skull.
+  want(lv) {
+    const t = today(), n = MOD.dayNum(t), l = Math.max(1, Math.min(12, lv));
+    const pool0 = TONE_ALL ? BEST[l] : BEST[l].filter(x => !x.c), pool = pool0.length ? pool0 : BEST[l];
+    return MOD.bounty(t, { n: pool[n % pool.length].n, l });
+  }
+
+  lotScr(note) {
+    const P = this.P, L = MOD.lottery(W), have = MOD.lotTickets(W, P.h), last = L.last, o = [];
+    if (have < MOD.LOT.max && P.gold >= MOD.LOT.price) o.push(['1', `Buy a ticket (${fmt(MOD.LOT.price)} gold)`, () => this.lotBuy(1)]);
+    if (have + 5 <= MOD.LOT.max && P.gold >= MOD.LOT.price * 5) o.push(['5', `Buy five tickets (${fmt(MOD.LOT.price * 5)} gold)`, () => this.lotBuy(5)]);
+    o.push(['I', 'Back to the inn', () => this.inn()], ['T', 'Back to town', () => this.town()]);
+    this.screen("Cedrik's Lottery", [
+      'A slate board leans against the bar, half scribbled over.',
+      `A ticket costs ${col('y', fmt(MOD.LOT.price))} gold; a hero may hold ${MOD.LOT.max}.`,
+      `The pot holds ${col('y', fmt(L.pot))} gold. Your tickets: ${col('c', have)}`,
+      last ? `Last draw: ${last.h} took ${fmt(last.amount)} gold.` : col('d', 'The pot is still unclaimed.'),
+      note || '',
+    ], o, ART.npc('cedrik'), 'evt:ticket');
+  }
+
+  lotBuy(n) {
+    const P = this.P, r = MOD.lotBuy(W, today(), P.h, n);
+    if (!r.ok) return this.lotScr(r.reason === 'limit' ? 'Cedrik taps the board: no more tickets for you today.' : 'Cedrik shakes his head: not enough gold.');
+    P.gold -= r.cost; save();
+    this.lotScr(`You buy ${r.k} ticket${r.k > 1 ? 's' : ''} for ${fmt(r.cost)} gold.`);
+  }
+
+  bountyScr() {
+    const B = this.want(this.P.l), by = W.bclaim ? W.bclaim[B.l] : null;
+    const lines = [
+      'Dag Durnick keeps the bounty board by the fire.',
+      '',
+      `Wanted: ${col('r', B.n)} (level ${B.l})`,
+      `Price: ${col('y', fmt(B.g))} gold`,
+      by ? col('d', `Paid out today to ${by}. Come back at dawn.`) : col('g', 'The head has not been brought in yet.'),
+    ];
+    this.screen("Durnick's Bounties", lines, [['I', 'Back to the inn', () => this.inn()], ['T', 'Back to town', () => this.town()]], ART.evt('peddler'), 'evt:wanted');
+  }
+
+  bloodScr(note) {
+    const P = this.P, max = mhp(P), price = MOD.bloodPrice(P.l), off = MOD.bloodOffer(P.hp, max), o = [];
+    [[1, 10], [2, 25], [5, 50]].forEach(([k, pc]) => {
+      const n = Math.min(Math.floor(max * pc / 100), off);
+      if (n > 0) o.push([String(k), `Sell ${pc}% of your blood: ${n} HP for ${fmt(n * price)} gold`, () => this.bloodSell(n)]);
+    });
+    o.push(['H', 'Back to the healer', () => this.healer()], ['T', 'Back to town', () => this.town()]);
+    this.screen("The Healer's Blood Trade", [
+      'A woman with a lancet and a purse buys a pint of blood.',
+      `She pays ${col('y', fmt(price))} gold a point, and never below ${col('r', MOD.bloodFloor(max))} HP.`,
+      `You can spare ${col('c', off)} HP.`,
+      note || '',
+    ], o, ART.npc('healer'));
+  }
+
+  bloodSell(n) {
+    const P = this.P, amt = Math.max(0, Math.min(n, MOD.bloodOffer(P.hp, mhp(P))));
+    if (!amt) return this.bloodScr('She waves you off: you have nothing to spare.');
+    const price = MOD.bloodPrice(P.l);
+    P.gold += amt * price; P.hp -= amt;
+    let note = `You sell ${amt} HP of blood for ${fmt(amt * price)} gold.`;
+    if (P.hp <= Math.round(mhp(P) * 0.25) && Math.random() < 0.5) {
+      P.hp = 1;
+      if (P.ff > 0) P.ff--;
+      note = 'The room tilts. You wake on the floor, weak as a kitten: 1 HP, and a fight lost.';
+      addNews(`${P.h} fainted at the blood bank.`);
+    }
+    save();
+    this.bloodScr(note);
+  }
+
+  gnomeEvent() {
+    const q = MOD.riddle();
+    const o = q.a.map((a, i) => [String(i + 1), a, () => this.gnomeAnswer(q, i)]);
+    o.push(['W', 'Walk away', () => this.screen('The Riddling Gnome', ['You step around the gnome and leave him muttering', 'into his beard.'], [['F', 'Back to the forest', () => this.forest()]], ART.evt('gnome'))]);
+    this.screen('The Riddling Gnome', [
+      'A gnome blocks the path with a stick the size of your thumb.',
+      '',
+      '"You shall not pass," he says, "until you answer me."',
+      ...wrap(`"${q.q.join(' ')}"`, 58).map(l => col('c', l)),
+    ], o, ART.evt('gnome'));
+  }
+
+  gnomeAnswer(q, i) {
+    const P = this.P, right = i === q.right, m = mon(P.l);
+    const lines = [right ? col('g', q.ok) : col('r', q.no), ''];
+    if (right) {
+      const g = m.g * 2, x = m.x;
+      P.gold += g; P.x += x;
+      lines.push(`He rummages in his sack and hands you ${col('y', fmt(g))} gold.`, col('c', `You gain ${fmt(x)} experience.`));
+    } else {
+      const dmg = Math.max(1, Math.round(mhp(P) * 0.08));
+      P.hp = Math.max(1, P.hp - dmg);
+      lines.push(`"For the wrong answer," he says, and cracks you across`, `the shins for ${col('r', dmg)} damage.`);
+    }
+    save();
+    this.screen('The Riddling Gnome', lines, [['F', 'Back to the forest', () => this.forest()]], ART.evt('gnome'));
+  }
+
+  waterfallEvent() {
+    const P = this.P, t = today(), fresh = P.wf !== t;
+    const lines = ['Falling water, wet black stone, a pool clear to the bottom.'];
+    if (fresh) {
+      P.wf = t; P.hp = mhp(P);
+      lines.push('You drink until your belly aches. ' + col('g', 'You are fully healed.'));
+      if (Math.random() < 0.34) { P.ff++; lines.push(col('y', 'The cold water wakes you: +1 forest fight.')); }
+      save();
+    } else lines.push('You have drunk your fill here today. The day is wasting.');
+    this.screen('The Waterfall', lines, [['F', 'Back to the forest', () => this.forest()]], ART.evt('waterfall'));
+  }
+
   foilwenchEvent() {
     const P = this.P, price = P.l * 150, gold = fmt(price);
     this.screen('Foilwench', ['You are seeking prey in the forest when you stumble', 'across a strange hut. Ducking inside, you are met by the', 'grizzled face of a battle-hardened old woman.', '',
@@ -879,11 +1018,12 @@ class Session {
     };
     const strike = p => {
       const k = 100 / (100 + M.def), b = bm(), bmul = (b ? b.atk * b.dmg : 1) * mountMul(P);
+      const vord = MOD.moons(today()).atk; // the war moon's favour
       let d = 0;
       if (p === 2) {
-        if (Math.random() < 0.6) { d = Math.round(att(P) * 1.8 * rf() * k * bmul); log.push(`You land a ${col('y', 'power strike')} for ${d}!`); }
+        if (Math.random() < 0.6) { d = Math.round(att(P) * 1.8 * rf() * k * bmul * vord); log.push(`You land a ${col('y', 'power strike')} for ${d}!`); }
         else log.push('Your power strike whistles through empty air.');
-      } else { d = Math.round(att(P) * rf() * k * bmul); log.push(`You hit for ${col('g', d)}.`); }
+      } else { d = Math.round(att(P) * rf() * k * bmul * vord); log.push(`You hit for ${col('g', d)}.`); }
       M.hp -= d;
       if (b) { b.r--; if (b.r <= 0) log.push(col('d', b.off)); }
       if (M.hp <= 0) return end(true);
@@ -917,13 +1057,20 @@ class Session {
 
   fwin(M) {
     const P = this.P;
-    const k = M.fate ? 1.5 : 1, g = Math.round(M.g * k), x = Math.round(M.x * k);
-    P.gold += g; P.x += x; save();
+    const sky = MOD.sky(today());
+    const k = M.fate ? 1.5 : 1, g = Math.round(M.g * k * sky.gold), x = Math.round(M.x * k);
+    P.gold += g; P.x += x;
+    // Dag Durnick pays for one head a day, first come first served.
+    const cl = W.bclaim || (W.bclaim = {}), B = this.want(P.l), mine = B.n === M.n && !cl[P.l];
+    let bg = 0;
+    if (mine) { bg = B.g; cl[P.l] = P.h; P.gold += bg; }
+    save();
     const rd = P.l < 12 && P.x >= NEED[P.l - 1];
     this.screen('Victory!', [
       `The ${col('r', M.n)} falls.`,
       `You loot ${col('y', fmt(g))} gold and gain ${col('c', fmt(x))} experience.`,
       M.fate ? col('y', "The gypsy's prophecy comes true: half again as much!") : '',
+      mine ? col('y', `Durnick's bounty paid: ${fmt(bg)} gold.`) : '',
       ...(M.loseText ? wrap(M.loseText, 54).map(l => col('d', l)) : ['']),
       rd ? col('y', 'You feel ready to challenge your master in the Training Hall!') : '',
     ], [...(P.ff > 0 ? [['L', 'Keep hunting', () => this.hunt()]] : []), ['F', 'Forest menu', () => this.forest()], ['T', 'Back to town', () => this.town()]], ART.evt('chest'));
@@ -943,6 +1090,7 @@ class Session {
     const P = this.P, cph = healPrice(P.l), miss = mhp(P) - P.hp, full = miss * cph, o = [];
     if (miss > 0 && P.gold >= full) o.push(['H', `Heal fully (${fmt(full)} gold)`, () => { P.gold -= full; P.hp = mhp(P); save(); this.healer(); }]);
     else if (miss > 0 && P.gold >= cph) { const n = Math.floor(P.gold / cph); o.push(['H', `Heal ${n} HP (${fmt(n * cph)} gold)`, () => { P.gold -= n * cph; P.hp += n; save(); this.healer(); }]); }
+    o.push(['B', 'Ask about the blood bank', () => this.bloodScr()]);
     o.push(['T', 'Back to town', () => this.town()]);
     this.screen("Healer's Hut", ['Herbs hang from the rafters.', `Cost: ${col('y', cph)} gold per hit point.`, miss < 1 ? col('g', 'You are in perfect health.') : `You are missing ${col('r', miss)} HP.`], o, ART.npc('healer'));
   }
@@ -1005,6 +1153,7 @@ class Session {
   // -- multiplayer: sleeping (= offline) heroes can be ambushed
   inn() {
     const P = this.P, t = today();
+    this.dayRoll();
     const cands = Object.values(W.players)
       .filter(q => q !== P && !online.has(q.h.toLowerCase()) && Math.abs(q.l - P.l) <= 3 && q.rob !== t && P.pv[q.h.toLowerCase()] !== t)
       .sort((a, b) => Math.abs(a.l - P.l) - Math.abs(b.l - P.l)).slice(0, 6);
@@ -1012,6 +1161,7 @@ class Session {
     if (P.pf > 0) cands.forEach((q, i) => o.push([String(i + 1), `Ambush ${q.h} (Lv ${q.l}, ${fmt(q.gold)} gold in purse)`, () => this.duel(q)]));
     o.push(['V', 'Flirt with Violet', () => this.screen('Violet', [...ART.npc('violet'), '', VIOLET[R(0, VIOLET.length - 1)]], [['I', 'Back to the inn', () => this.inn()]])]);
     o.push(['C', 'Order a drink from Cedrik', () => this.cedrik()], ['B', 'Listen to Seth the bard', () => this.seth()]);
+    o.push(['L', "Cedrik's lottery", () => this.lotScr()], ['D', "Durnick's bounties", () => this.bountyScr()]);
     o.push(['T', 'Back to town', () => this.town()]);
     this.screen('The Inn', [
       'Smoke, laughter, Cedrik at the bar, Seth tuning his lute.',

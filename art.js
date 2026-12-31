@@ -401,6 +401,16 @@ const STREAM = [
   'gGgGGgGg', 'GGGGGGGG'
 ];
 EVENTART.stream = render(STREAM);
+const GNOME = [        // red cap, white beard, a stick he believes is a spear
+  '.....rr.', '....rRRr', '...rRRRr', '..rrrrrr', '..Sssss.', '..skSss.',
+  '.wWWWWWW', 'wWWWWWWw', '..yyyyy.', '..yyYyy.', '..y..y..', '..n..n..',
+];
+EVENTART.gnome = render(GNOME);
+const WATERFALL = [    // black wet rock, the fall, the pool at its foot
+  '........', '.wBBBBw.', '.wBCBBw.', '..bBBb..', '..BCBb..', '..bBCb..',
+  '..BCBb..', '..bBBb..', '...bb...', '.cCCCCc.', 'cCwCCwCc', 'cwwwwwwc',
+];
+EVENTART.waterfall = render(WATERFALL);
 const GARDEN = [
   '.gGGGGg.', 'GGGGGGGG', 'GG....GG', 'GG....GG', 'gG....Gg', 
   'GG....GG', 'GGGG..GG', 'GgGG..gG', 'yyy....y', 'wddw..wd', 
