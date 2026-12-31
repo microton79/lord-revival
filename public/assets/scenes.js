@@ -1114,14 +1114,15 @@
           s += `<path d="M${tx} ${top} v${588 - top}" stroke="rgba(226,234,255,.20)" stroke-width="2"/>`;
         }
         // the tallest keeps a banner and a lit slit
-        s += `${ln(431, 330, 431, 292, '#0b0916', 2.4)}
-          <path d="M433 292 l30 8 l-30 10 Z" fill="#5a2634"/>
-          <path d="M433 292 l30 8 l-30 10" fill="none" stroke="rgba(240,200,170,.22)" stroke-width="1.2"/>
+        s += `${ln(431, 330, 431, 278, 'rgba(214,224,255,.34)', 2.6)}
+          <path d="M434 278 l36 9 l-36 12 Z" fill="#6b2c3c"/>
+          <path d="M434 278 l21 5 l-21 7 Z" fill="#8a3a4c" opacity=".75"/>
+          <path d="M434 278 l36 9 l-36 12" fill="none" stroke="rgba(240,200,170,.26)" stroke-width="1.3"/>
+          <path d="M431 330 l-9 12 l18 0 Z" fill="rgba(226,234,255,.16)"/>
           ${circ(431, 330, 3.4, '#e9c877', 'opacity=".85"')}
           ${rct(246, 500, 6, 13, '#ffc27a', 'opacity=".5"')}
           ${rct(414, 470, 6, 13, '#ffc27a', 'opacity=".4"')}
-          ${ovl(200, 430, 300, 160, '#0a0814', .22)}
-          ${circ(431, 330, 40, '#cfd9ff', 'opacity=".07"')}`;
+          ${ovl(200, 430, 300, 160, '#0a0814', .22)}`;
         // lift the whole keep clear of the roofline, so it reads as the far horizon
         return `<g transform="translate(0,-104)">${s}</g>`; })()}
       ${back}
@@ -1794,13 +1795,17 @@
       <path d="M540 566 h520 v14 h-520 Z" fill="#38343f"/>
       <path d="M540 566 h520 v4 h-520 Z" fill="${COOL}.22)"/>
       <path d="M566 566 h468 l-8 18 h-452 Z" fill="#efe4c8"/>
-      <path d="M716 566 h168 l-8 74 q-76 14 -152 0 Z" fill="#ded0ab"/>
-      <path d="M716 566 h52 l-7 74 q-25 4 -48 0 Z" fill="#c2b088" opacity=".6"/>
-      <path d="M830 566 h54 l-9 74 q-23 4 -47 -2 Z" fill="#c2b088" opacity=".5"/>
-      <path d="M716 566 h168 l-8 74 q-76 14 -152 0 Z" fill="url(#${P}warm)" opacity=".16"/>
-      <path d="M716 566 h168 l-8 74 q-76 14 -152 0 Z" fill="none" stroke="#b9a982" stroke-width="2" opacity=".5"/>
-      <path d="M720 580 h160" stroke="#bcab84" stroke-width="2.6" opacity=".55"/>
-      <path d="M724 630 h152" stroke="#b09e78" stroke-width="2" opacity=".4"/>
+      <path d="M716 566 h168 l-8 74 q-76 14 -152 0 Z" fill="#6d1f2b"/>
+      <path d="M716 566 h52 l-6 74 q-24 4 -46 0 Z" fill="#51151f" opacity=".55"/>
+      <path d="M832 566 h52 l-8 72 q-22 4 -44 -2 Z" fill="#51151f" opacity=".45"/>
+      <path d="M750 568 l-6 72" stroke="#4a1219" stroke-width="7" opacity=".8"/>
+      <path d="M788 569 l-3 73" stroke="#4a1219" stroke-width="7" opacity=".75"/>
+      <path d="M826 568 l-5 70" stroke="#4a1219" stroke-width="7" opacity=".8"/>
+      <path d="M716 566 h168 l-8 74 q-76 14 -152 0 Z" fill="url(#${P}warm)" opacity=".2"/>
+      <path d="M718 620 q82 14 164 -2" fill="none" stroke="#c9a44c" stroke-width="5" opacity=".62"/>
+      <path d="M722 570 q78 8 156 -2" fill="none" stroke="#c9a44c" stroke-width="2.6" opacity=".45"/>
+      <path d="M800 580 v42 M788 592 h24" stroke="#c9a44c" stroke-width="3.4" opacity=".5"/>
+      <path d="M716 566 h168 l-8 74 q-76 14 -152 0 Z" fill="none" stroke="#8f6a34" stroke-width="2" opacity=".45"/>
       ${(() => { const q = rng(6); let s = ''; for (let k = 0; k < 9; k++) s += `<path d="M${N(710 + k * 22)} 584 q${N(R(q, -5, 5))} 36 ${N(R(q, -4, 4))} 70" stroke="rgba(140,118,84,.3)" stroke-width="2" fill="none"/>`; return s; })()}
       <path d="M700 566 h200" stroke="#c9b78e" stroke-width="2"/>
       ${candle(586, 566, 44, 1.7, P)}${candle(636, 566, 30, 1.4, P)}
@@ -1820,20 +1825,36 @@
     </g>`;
     let pews = '';
     for (let i = 0; i < 3; i++) {
-      const y = 706 + i * 68, inset = i * 16, w = 486 - inset;
-      pews += `<g opacity="${(.99 - i * .04).toFixed(2)}">
-        ${[[36 + inset, w], [1078 + inset, w]].map(([x0, ww]) => `<g>
-          <path d="M${x0} ${y} h${ww} v32 h-${ww} Z" fill="#3b3049"/>
-          <path d="M${x0} ${y} h${ww} v7 h-${ww} Z" fill="#61506f"/>
-          <path d="M${x0} ${y} h${ww} v2.4 h-${ww} Z" fill="${COOL}.40)"/>
-          <path d="M${x0} ${y + 7} h${ww} v3 h-${ww} Z" fill="#221a30" opacity=".7"/>
-          <path d="M${x0} ${y + 32} h${ww} v13 h-${ww} Z" fill="#241b33"/>
-          <path d="M${x0} ${y + 32} h${ww} v2 h-${ww} Z" fill="${COOL}.18)"/>
-          <path d="M${x0} ${y + 45} v${20 + i * 6} M${x0 + ww} ${y + 45} v${20 + i * 6}" stroke="#0d0a16" stroke-width="12"/>
-          <path d="M${x0 - 6} ${y - 8} h14 v${40 + i * 6} h-14 Z" fill="#1a1424"/>
-          ${i === 0 ? `<path d="M${x0 - 6} ${y - 8} h14 v4 h-14 Z" fill="${COOL}.20)"/>` : ''}
-        </g>`).join('')}
-      </g>`;
+      const y = 700 + i * 66, inset = i * 14, bw = 486 - inset;
+      const op = (.99 - i * .05).toFixed(2);
+      pews += `<g opacity="${op}">` + [[36 + inset, 0], [1078 + inset, 1]].map(([x0, side]) => {
+        const n = 4, gap = 9, pw = (bw - gap * (n - 1)) / n;
+        let s = '';
+        for (let k = 0; k < n; k++) {
+          const px = x0 + k * (pw + gap);
+          const hb = k === (side ? 0 : n - 1) ? 44 : 34;   // aisle-end pew stands taller
+          s += `<path d="M${N(px)} ${N(y + 20)} v26 M${N(px + pw)} ${N(y + 20)} v26" stroke="#0d0a16" stroke-width="9"/>
+            <path d="M${N(px)} ${N(y + 20)} h${N(pw)} v7 h-${N(pw)} Z" fill="#1b1428"/>
+            <path d="M${N(px)} ${N(y)} h${N(pw)} v22 h-${N(pw)} Z" fill="#463a58"/>
+            <path d="M${N(px)} ${N(y)} h${N(pw)} v5 h-${N(pw)} Z" fill="#7b6690"/>
+            <path d="M${N(px)} ${N(y)} h${N(pw)} v1.8 h-${N(pw)} Z" fill="${COOL}.34)"/>
+            <path d="M${N(px)} ${N(y + 22)} h${N(pw)} v2.4 h-${N(pw)} Z" fill="#150f20" opacity=".85"/>
+            <path d="M${N(px)} ${N(y - hb)} h${N(pw)} v${N(hb)} h-${N(pw)} Z" fill="url(#${P}wood)"/>
+            <path d="M${N(px)} ${N(y - hb)} h${N(pw)} v4 h-${N(pw)} Z" fill="rgba(226,206,168,.30)"/>
+            <path d="M${N(px + pw * .5)} ${N(y - hb + 5)} v${N(hb - 8)}" stroke="rgba(0,0,0,.28)" stroke-width="2"/>
+            <path d="M${N(px)} ${N(y - hb)} v${N(hb)}" stroke="rgba(0,0,0,.42)" stroke-width="2.4"/>`;
+        }
+        // carved end panel closing the bank toward the aisle
+        const ex = side ? x0 - 14 : x0 + bw + 2;
+        s += `<g>
+          <path d="M${N(ex)} ${N(y + 20)} h14 v${N(14 + i * 4)} h-14 Z" fill="#241b33"/>
+          <path d="M${N(ex)} ${N(y - 46)} h14 v${N(66 + i * 4)} h-14 Z" fill="#3a3048"/>
+          <path d="M${N(ex)} ${N(y - 46)} h14 v3 h-14 Z" fill="${COOL}.26)"/>
+          <path d="M${N(ex + 7)} ${N(y - 46)} a7 7 0 0 1 0 -11 a7 7 0 0 1 0 11 Z" fill="#4a3f5c"/>
+          <path d="M${N(ex + 7)} ${N(y - 46)} a7 7 0 0 1 0 -11" fill="none" stroke="${COOL}.22)" stroke-width="1.6"/>
+        </g>`;
+        return s;
+      }).join('') + `</g>`;
     }
     return `${defs(P, { moon: '#dfe8ff' })}${rct(0, 0, 1600, 900, '#0c0a12')}
       <defs><clipPath id="${P}gc"><path d="${winPath}"/></clipPath></defs>
@@ -1856,6 +1877,24 @@
       ${sconce(P, 336, 356, 1.2)}${sconce(P, 1264, 356, 1.2)}
       ${win}
       ${tileFloor(floorY, 900, 800, 9, 5)}
+      <!-- crimson aisle runner: gold rails, woven field, worn path down the middle -->
+      ${(() => {
+        const t0 = floorY - 6, t1 = 906, w0 = 146, w1 = 336;
+        let s = `<path d="M${N(gx - w0)} ${N(t0)} L${N(gx + w0)} ${N(t0)} L${N(gx + w1)} ${N(t1)} L${N(gx - w1)} ${N(t1)} Z" fill="#4a1620"/>`;
+        s += `<path d="M${N(gx - w0 + 30)} ${N(t0)} L${N(gx + w0 - 30)} ${N(t0)} L${N(gx + w1 - 62)} ${N(t1)} L${N(gx - w1 + 62)} ${N(t1)} Z" fill="#380f18" opacity=".8"/>`;
+        s += `<path d="M${N(gx - w0)} ${N(t0)} L${N(gx - w1)} ${N(t1)} M${N(gx + w0)} ${N(t0)} L${N(gx + w1)} ${N(t1)}" stroke="#8a6a25" stroke-width="10" opacity=".55"/>`;
+        s += `<path d="M${N(gx - w0 + 5)} ${N(t0)} L${N(gx - w1 + 7)} ${N(t1)} M${N(gx + w0 - 5)} ${N(t0)} L${N(gx + w1 - 7)} ${N(t1)}" stroke="#d8b463" stroke-width="2.4" opacity=".42"/>`;
+        // chevron weave along the inner field
+        let wv = '';
+        for (let k = 0; k < 5; k++) {
+          const yy = t0 + 26 + k * 46;
+          if (yy > t1) break;
+          wv += `<path d="M${N(gx - w0 + 34)} ${N(yy)} L${N(gx)} ${N(yy + 17)} L${N(gx + w0 - 34)} ${N(yy)}" fill="none" stroke="#7d2a34" stroke-width="3" opacity=".5"/>`;
+        }
+        s += wv;
+        s += `<path d="M${N(gx - w0)} ${N(t0)} L${N(gx + w0)} ${N(t0)} L${N(gx + w1)} ${N(t1)} L${N(gx - w1)} ${N(t1)} Z" fill="url(#${P}warm)" opacity=".05"/>`;
+        return s;
+      })()}
       <path d="M${gx - 62} ${gBot + 4} L${gx + 62} ${gBot + 4} L${gx + 320} 900 L${gx - 320} 900 Z" fill="#dfe8ff" opacity=".09"/>
       <path d="M${gx - 34} ${gBot + 4} L${gx + 34} ${gBot + 4} L${gx + 170} 900 L${gx - 170} 900 Z" fill="#ffffff" opacity=".06"/>
       ${altar}
@@ -2388,15 +2427,15 @@
     };
     // forearm only: the fists and the clasp are drawn once, in the middle
     const arm = (mirror) => `<g${mirror ? ' transform="translate(1600 0) scale(-1 1)"' : ''}>
-      ${limb(282, 742, 458, 664, 676, 592, 128, 88, '#100a15')}
-      ${limb(282, 734, 458, 656, 676, 584, 118, 80, '#42262d')}
-      ${limb(292, 720, 460, 646, 676, 574, 106, 72, '#543038')}
-      ${limb(304, 700, 462, 632, 676, 566, 54, 38, '#7a4f4c', 'opacity=".42"')}
+      ${limb(276, 768, 458, 690, 690, 604, 130, 88, 'rgba(6,3,10,.55)')}
+      ${limb(282, 742, 458, 664, 690, 596, 128, 82, '#100a15')}
+      ${limb(282, 734, 458, 656, 690, 588, 118, 72, '#4e352b')}
+      ${limb(292, 718, 460, 644, 690, 576, 104, 62, '#6a4739')}
+      ${limb(304, 698, 462, 630, 690, 568, 54, 32, '#82573f', 'opacity=".45"')}
       <!-- rim light hugging the top edge of the forearm -->
-      <path d="M356 664 C404 612 476 572 578 548" fill="none" stroke="rgba(255,226,196,.20)" stroke-width="4" stroke-linecap="round" opacity=".7"/>
+      <path d="M360 660 C420 606 500 566 600 542" fill="none" stroke="rgba(255,236,210,.30)" stroke-width="4" stroke-linecap="round" opacity=".8"/>
       <!-- veins and a tendon near the wrist -->
-      <path d="M420 612 q64 -34 132 -48" fill="none" stroke="rgba(40,18,26,.30)" stroke-width="4"/>
-      <path d="M398 664 q70 -30 146 -44" fill="none" stroke="rgba(40,18,26,.20)" stroke-width="3"/>
+      <path d="M470 596 q70 -22 150 -30" fill="none" stroke="rgba(46,24,16,.26)" stroke-width="4"/>
       <!-- rolled sleeve: a band crossing the forearm, with a fold below it -->
       <path d="M316 700 C336 656 380 622 432 604 L448 656 C406 674 372 706 356 746 Z" fill="#3a2b48"/>
       <path d="M322 696 C342 658 382 626 430 608" fill="none" stroke="rgba(255,226,196,.22)" stroke-width="6"/>
@@ -2475,41 +2514,30 @@
       ${circ(800, 158, 20, '#ffd08a', 'class="flame"')}
       ${circ(800, 158, 9, '#fff8e2')}
       ${ell(800, 640, 460, 230, `url(#${P}warm)`, 'opacity=".22"')}
-      ${arm(false)}
-      ${arm(true)}
-      <!-- the clasp: two fists locked, interlocking finger barrels across a dark seam -->
-      <g transform="translate(812 610) scale(1.34) rotate(-8) translate(-812 -566)">
-        ${ell(812, 646, 152, 30, '#0d0814', 'opacity=".5"')}
-        <path d="M699 573 C699 521 730 492 782 492 L866 492 C909 492 937 521 937 569 C937 609 911 635 864 635 L750 635 C717 635 699 610 699 573 Z" fill="none" stroke="#170a11" stroke-width="9" opacity=".85"/>
-        <!-- far hand (left) is a value darker than the near one: the plane break carries the lock -->
-        <path d="M700 572 C700 522 730 494 782 494 L801 494 L801 634 L750 634 C718 634 700 610 700 572 Z" fill="#704549"/>
-        <path d="M801 494 L866 494 C908 494 936 522 936 568 C936 608 910 634 864 634 L801 634 Z" fill="#96655f"/>
-        <!-- dark seam where the two hands lock, with a lit edge on the near side -->
-        <path d="M801 492 V636" stroke="#2a1119" stroke-width="8"/>
-        <path d="M806 500 V628" stroke="rgba(255,236,210,.14)" stroke-width="3"/>
-        <!-- interlocking fingers: each hand's barrels stop short of the seam, offset so they mesh -->
-        ${(() => {
-          let s = `<path d="M712 548 q90 -6 180 0 q4 44 0 60 q-90 6 -180 0 q-4 -16 0 -60 Z" fill="#3a1d24" opacity=".5"/>`;
-          for (let i = 0; i < 4; i++) {
-            const y = 550 + i * 15;
-            // far hand grips low-left, near hand high-right: the two sets interleave
-            s += `<path d="M714 ${y + 6} q52 -5 100 0 q5 6 0 12 q-52 5 -100 0 q-5 -6 0 -12 Z" fill="#7a4d50"/>
-                  <path d="M716 ${y + 7} q50 -4 96 0" stroke="rgba(255,240,218,.18)" stroke-width="2.6" fill="none"/>`;
-            s += `<path d="M790 ${y - 4} q52 -5 100 0 q5 6 0 12 q-52 5 -100 0 q-5 -6 0 -12 Z" fill="#a06d68"/>
-                  <path d="M792 ${y - 3} q50 -4 96 0" stroke="rgba(255,240,218,.24)" stroke-width="2.6" fill="none"/>
-                  <path d="M790 ${y + 8} q52 5 100 0" stroke="rgba(24,8,14,.32)" stroke-width="2.2" fill="none"/>`;
-          }
-          return s;
-        })()}
-        <!-- knuckle ridge along the top of the clasp -->
-        <path d="M726 508 C736 492 756 486 776 488 C794 490 806 498 818 500 C832 502 846 492 862 494 C876 496 884 506 890 518"
-              fill="none" stroke="rgba(255,238,214,.24)" stroke-width="6" stroke-linecap="round"/>
-        <path d="M706 566 C706 524 734 502 780 502" fill="none" stroke="rgba(255,236,210,.16)" stroke-width="7"/>
-        <!-- thumbs hooked up over the grip -->
-        <path d="M744 560 C772 534 826 528 866 548 C878 553 880 566 870 572 C866 560 856 554 844 552 C806 546 772 552 752 570 C742 576 736 568 744 560 Z" fill="#9d6a62"/>
-        <path d="M750 562 C778 540 824 534 860 552" fill="none" stroke="rgba(255,238,214,.30)" stroke-width="4"/>
-        <ellipse cx="862" cy="556" rx="9" ry="12" transform="rotate(18 862 556)" fill="rgba(248,232,214,.30)"/>
-        <ellipse cx="905" cy="606" rx="9" ry="12" transform="rotate(18 905 606)" fill="rgba(248,232,214,.30)"/>
+      <!-- the grip: near fist knuckles-up, the far hand's fingers curled over it -->
+      <g transform="translate(812 618) scale(1.62) rotate(-7) translate(-812 -566)">
+        ${ell(814, 634, 108, 15, '#07040a', 'opacity=".45"')}
+        <!-- near fist: palm mass -->
+        <path d="M726 540 h176 q6 38 -4 66 q-84 18 -168 0 q-10 -28 -4 -66 Z" fill="#5b3d31"/>
+        <path d="M742 604 h144" stroke="rgba(255,226,196,.10)" stroke-width="3"/>
+        <!-- near fist: four finger columns, each its own capsule so the silhouette scallops -->
+        ${[0, 1, 2, 3].map((i) => {
+          const x = 740 + i * 40.4, top = [492, 484, 488, 502][i], bot = 570;
+          const fill = i === 3 ? '#8f6046' : '#a8765c';
+          return `<rect x="${x}" y="${top}" width="39" height="${bot - top}" rx="18" fill="${fill}"/>
+            <path d="M${x + 4} ${top + 8} v${bot - top - 18}" stroke="rgba(255,232,204,.20)" stroke-width="4" stroke-linecap="round"/>
+            <path d="M${x + 34} ${top + 10} v${bot - top - 20}" stroke="rgba(40,20,14,.30)" stroke-width="5" stroke-linecap="round"/>
+            <ellipse cx="${x + 19.5}" cy="${top + 11}" rx="16.5" ry="10" fill="rgba(214,160,124,.55)"/>
+            <ellipse cx="${x + 19.5}" cy="${top + 9}" rx="10.5" ry="5.5" fill="rgba(255,236,210,.34)"/>
+            <path d="M${x + 2} ${top + 26} h35" stroke="rgba(40,20,14,.24)" stroke-width="3.6"/>
+            <path d="M${x + 3} ${top + 28} h33" stroke="rgba(255,232,204,.10)" stroke-width="2.4"/>`;
+        }).join('')}
+        <!-- near thumb laid across the fingers -->
+        <path d="M738 600 C730 576 744 554 768 542 C782 535 794 548 782 558 C766 570 758 584 756 600 Z" fill="#a8765c"/>
+        <path d="M746 590 C744 570 756 552 774 544" fill="none" stroke="rgba(255,236,210,.26)" stroke-width="3.8" stroke-linecap="round"/>
+        <path d="M740 596 C734 578 742 560 754 548" fill="none" stroke="rgba(34,16,10,.26)" stroke-width="3.6"/>
+        <path d="M754 600 q-4 -16 6 -26" fill="none" stroke="rgba(34,16,10,.24)" stroke-width="3.6"/>
+        <ellipse cx="777" cy="549" rx="8" ry="5.6" transform="rotate(-34 777 549)" fill="rgba(238,222,204,.30)"/>
       </g>
       ${table}
       <!-- ringside heads along the bottom edge, out of focus -->
