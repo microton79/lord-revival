@@ -20,6 +20,13 @@ body{
   transform:scale(1.035) translate3d(var(--dx,0px),var(--dy,0px),0);
   will-change:transform;backface-visibility:hidden}
 #stage .layer.on{opacity:1}
+/* cinematic grade: one shared overlay gives every scene corner falloff, a lifted
+   centre and a soft bottom fade, so flat floor bands and hard wall/floor seams
+   read as depth instead of edges. Gradients only — no extra SVG nodes. */
+#stage .layer::after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:
+    radial-gradient(118% 92% at 50% 44%,rgba(0,0,0,0) 46%,rgba(4,3,10,.34) 100%),
+    linear-gradient(to bottom,rgba(4,3,10,.22) 0%,rgba(4,3,10,0) 12%,rgba(4,3,10,0) 74%,rgba(4,3,10,.20) 97%,rgba(4,3,10,.30) 100%);}
 /* No continuous zoom on the art: animating scale on a full-screen SVG made the
    browser re-rasterise and resample every stroke each frame, so thin window and
    roof edges shimmered — that was the "background flicker". Motion now lives in
@@ -282,6 +289,16 @@ body.guest .snd{top:16px}                 /* no HUD on the gate, so the corner i
 @media (prefers-reduced-motion:reduce){
   .tw,.flame,.drift,.breathe,.sparks circle,#grain,#stage .layer.on svg{animation:none!important}
 }
+/* ---- shooting stars (see shootStar() in scenes.js) ---- */
+.mt{opacity:0;transform:translate(0,0);animation-name:meteor;animation-timing-function:cubic-bezier(.3,.05,.6,1);
+  animation-iteration-count:infinite;will-change:transform,opacity}
+@keyframes meteor{
+  0%{opacity:0;transform:translate(0,0) scale(.92)}
+  3%{opacity:.95}
+  46%{opacity:.95}
+  62%,100%{opacity:0;transform:translate(var(--dx,240px),var(--dy,120px)) scale(1)}
+}
+@media (prefers-reduced-motion:reduce){.mt{animation:none!important;opacity:0!important}}
 
 /* ---- monster overlay ---- */
 .monlayer{position:fixed;left:33vw;bottom:12vh;width:min(38vw,430px);height:min(54vh,430px);z-index:2;

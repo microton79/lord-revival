@@ -951,6 +951,8 @@
       });
     }
     let nextBolt = 0;
+    // meteors: a single streak at a time, on the sharp canvas above the scene
+    let meteor = null, nextMeteor = 0;
     const calm = calmMotion;
 
     // Twinkles and flame glows are drawn here, not CSS-animated in the SVG: any
@@ -1038,6 +1040,50 @@
           wx2.fillRect(x, y, 1.4, 1.4);
         }
         wx2.globalAlpha = 1;
+      }
+
+      // --- a meteor now and then, only under an open sky
+      if (outdoors && !calm && S.sky && S.sky.w !== 'fog') {
+        if (!nextMeteor) nextMeteor = t + 5000 + Math.random() * 9000;
+        if (!meteor && t > nextMeteor) {
+          const ang = 0.28 + Math.random() * 0.30;          // radians below the horizon line
+          meteor = {
+            x: wcv.width * (0.10 + Math.random() * 0.70),
+            y: wcv.height * (0.02 + Math.random() * 0.20),
+            vx: Math.cos(ang) * 0.46, vy: Math.sin(ang) * 0.46,
+            len: 26 + Math.random() * 30, life: 0, ttl: 620 + Math.random() * 420,
+            a: (S.sky.w === 'clear' ? 0.85 : 0.35) * (0.6 + Math.random() * 0.4),
+          };
+        }
+        if (meteor) {
+          meteor.life += dt;
+          meteor.x += meteor.vx * dt * 0.9;
+          meteor.y += meteor.vy * dt * 0.9;
+          const k = meteor.life / meteor.ttl;
+          if (k >= 1) {
+            meteor = null;
+            nextMeteor = t + 9000 + Math.random() * 16000;
+          } else {
+            // taper: brightest at the head, gone by the tail
+            const fade = Math.sin(Math.PI * Math.min(1, k * 1.15));
+            const tx = meteor.x - meteor.vx * meteor.len, ty = meteor.y - meteor.vy * meteor.len;
+            const g = wx2.createLinearGradient(tx, ty, meteor.x, meteor.y);
+            g.addColorStop(0, 'rgba(190,214,255,0)');
+            g.addColorStop(.72, `rgba(206,224,255,${(meteor.a * fade * .45).toFixed(3)})`);
+            g.addColorStop(1, `rgba(255,255,255,${(meteor.a * fade).toFixed(3)})`);
+            wx2.strokeStyle = g;
+            wx2.lineWidth = 1.7;
+            wx2.lineCap = 'round';
+            wx2.beginPath();
+            wx2.moveTo(tx, ty);
+            wx2.lineTo(meteor.x, meteor.y);
+            wx2.stroke();
+            wx2.fillStyle = `rgba(255,255,255,${(meteor.a * fade).toFixed(3)})`;
+            wx2.beginPath();
+            wx2.arc(meteor.x, meteor.y, 1.5, 0, 6.2832);
+            wx2.fill();
+          }
+        }
       }
 
       // --- lightning: a flash, then the thunder a moment after (sound is opt-in)
