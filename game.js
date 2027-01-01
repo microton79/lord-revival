@@ -35,7 +35,11 @@ const msToMidnight = () => { const n = new Date(); return new Date(n.getFullYear
 // once-a-day rhythm is a one-line revert (set FF_RESET_MS = 0 and drop ffTick).
 const FF_MAX = 20, FF_RESET_MS = 5 * 60e3;
 const ffLeft = P => Math.max(0, FF_RESET_MS - (Date.now() - (P.ffAt || 0)));
-const left = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
+const left = ms => {
+  const m = Math.max(0, Math.ceil(ms / 60000)), t = Math.max(0, Math.ceil(ms / 1000));
+  if (ms < 600000) return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;  // a five-minute wait needs seconds
+  return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
+};
 const mhp = p => 15 * p.l + 5 * p.l * p.l + 10 * p.dk + (p.hpb || 0);
 const att = p => Math.round(4 + 3 * p.l + 0.15 * p.l * p.l + WEAP[p.w][1] + 4 * p.dk + (p.ab || 0));
 const def = p => ARM[p.a][1];

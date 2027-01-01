@@ -13,11 +13,11 @@ P.day = new Date().toLocaleDateString('sv'); P.l = 5; P.hp = 5000; P.gold = 500;
 P.ff = 20; P.ffAt = Date.now() - 9 * MIN;
 ok(s.ffTick() === 0 && Date.now() - P.ffAt < 1000, 'a full pool refills nothing and lets the clock ride');
 
-P.ff = 0; P.ffAt = Date.now();
+P.ff = 0; P.ffAt = Date.now() - 1000;
 buf = ''; s.forest();
 let t = scr();
-ok(/Forest fights left: 0 — refills in 5m/.test(t), 'an empty pool says it refills in 5m');
-ok(/too tired to hunt\. Your strength returns in 5m/.test(t), 'an empty pool explains the wait');
+ok(/Forest fights left: 0 — refills in 4:5\d/.test(t), 'an empty pool counts the refill down in m:ss');
+ok(/too tired to hunt\. Your strength returns in 4:5\d/.test(t), 'an empty pool explains the wait');
 ok(!/\[L\] Look for something to kill/.test(t), 'no hunt offered while the pool is empty');
 
 P.ff = 3; P.ffAt = Date.now() - 4 * MIN - 50e3;
