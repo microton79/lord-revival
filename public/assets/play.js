@@ -1214,13 +1214,18 @@
   }
 
   // --- forest-fight refill countdown -------------------------------------------
-  // Each screen carries the milliseconds left until local midnight, and the anchor is
+  // Each screen carries the milliseconds left on the forest refill, and the anchor is
   // taken from the moment the message arrived — a device clock that is minutes off
   // still counts down to the right moment.
   function rstText() {
     if (!S.rstAt) return '';
     const ms = S.rstAt - Date.now();
     if (ms <= 0) return 'ready';
+    // A five-minute pool needs seconds on the clock; the old h/m form read as stuck.
+    if (ms < 600000) {
+      const s = Math.ceil(ms / 1000), short = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      return window.matchMedia('(max-width: 520px)').matches ? '·' + short : `in ${short}`;
+    }
     const m = Math.ceil(ms / 60000);
     const long = m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`;
     // phones get the short form: the chip row has no room for the word "in"
@@ -1232,7 +1237,7 @@
     const el = document.getElementById('ffrst');
     const over = S.rstAt > 0 && S.rstAt <= Date.now();
     if (el) { el.textContent = rstText(); el.classList.toggle('ready', over); }
-    if (over && !S.rstDone) { S.rstDone = true; toast('Forest fights restored.'); }
+    if (over && !S.rstDone) { S.rstDone = true; toast('Forest fights are back.'); }
   }
 
   // The sky is part of the game now: weather moves the forest, the moons move the fights.
@@ -1408,7 +1413,12 @@
     setSky(scr.sky);
     S.online = scr.online || S.online;
     S.opts = scr.opts || [];
-    if (scr.stats && typeof scr.stats.rst === 'number') { S.rstAt = Date.now() + scr.stats.rst; S.rstDone = false; }
+    if (scr.stats && typeof scr.stats.rst === 'number') {
+      // rst 0 means the pool is full — there is no countdown to run, and treating
+      // the zero as "just expired" toasted a refill on every single screen.
+      S.rstAt = scr.stats.rst > 0 ? Date.now() + scr.stats.rst : 0;
+      S.rstDone = !S.rstAt;
+    }
     S.mode = S.ask ? 'line' : 'key';
     if (scr.stats) document.body.classList.remove('guest');
     // In a fight the room stays behind: pickScene only knows rooms, and a monster key
@@ -1927,6 +1937,6 @@
   renderBoot();
   renderHUD();
   // the countdown keeps ticking between screens; a screen only re-anchors it
-  setInterval(paintRst, 15000);
+  setInterval(paintRst, 1000);
   loadAtlas().then(connect);
 })();

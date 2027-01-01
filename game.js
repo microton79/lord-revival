@@ -28,9 +28,13 @@ const R = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const rf = () => 0.7 + Math.random() * 0.6;
 const fmt = n => Math.round(n).toLocaleString('en-US');
 const today = () => new Date().toLocaleDateString('sv');
-// Forest fights come back at local midnight; screens carry the remaining ms so both
+// Forest fights come back on a timer; screens carry the remaining ms so both
 // clients can run a live countdown instead of making the player guess.
 const msToMidnight = () => { const n = new Date(); return new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5, 0) - n; };
+// TURNAROUND: how the forest turn pool comes back. One knob, so the old
+// once-a-day rhythm is a one-line revert (set FF_RESET_MS = 0 and drop ffTick).
+const FF_MAX = 20, FF_RESET_MS = 5 * 60e3;
+const ffLeft = P => Math.max(0, FF_RESET_MS - (Date.now() - (P.ffAt || 0)));
 const left = ms => { const m = Math.max(0, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`; };
 const mhp = p => 15 * p.l + 5 * p.l * p.l + 10 * p.dk + (p.hpb || 0);
 const att = p => Math.round(4 + 3 * p.l + 0.15 * p.l * p.l + WEAP[p.w][1] + 4 * p.dk + (p.ab || 0));
@@ -291,6 +295,19 @@ class Session {
   quit(msg) { if (msg) this.out(msg); this.end(); }
   kick(msg) { this.out('\n' + msg + '\n'); this.end(); }
 
+  // Forest turns come back on the FF_RESET_MS clock, so the pool is topped up on
+  // whichever screen reads or spends it instead of only at the day boundary.
+  ffTick() {
+    const P = this.P, now = Date.now();
+    if (!P) return 0;
+    if (P.ff >= FF_MAX) { P.ffAt = now; return 0; }   // full pool: the clock rides along, so the wait starts when you spend
+    if (now - (P.ffAt || 0) < FF_RESET_MS) return 0;
+    const back = FF_MAX - Math.max(0, P.ff);
+    P.ff = FF_MAX; P.ffAt = now;
+    save();
+    return back;
+  }
+
   close() {
     if (this.closed) return;
     this.closed = true;
@@ -314,7 +331,7 @@ class Session {
         t: 'screen', title, lines: lines.map(l => plain(String(l))),
         opts: opts.map(o => [o[0], o[1]]),
         art: artKey || (art && art.key) || null,
-        stats: P0 ? { l: P0.l, h: P0.h, hp: P0.hp, mhp: mhp(P0), x: P0.x, gold: P0.gold, bank: P0.bank, ff: P0.ff, pf: P0.pf, w: P0.w, a: P0.a, dk: P0.dk || 0, rst: msToMidnight(), merc: P0.merc ? { n: MERCS[P0.merc.i].n, hp: P0.merc.hp, max: P0.merc.max } : null } : null,
+        stats: P0 ? { l: P0.l, h: P0.h, hp: P0.hp, mhp: mhp(P0), x: P0.x, gold: P0.gold, bank: P0.bank, ff: P0.ff, pf: P0.pf, w: P0.w, a: P0.a, dk: P0.dk || 0, rst: P0.ff >= FF_MAX ? 0 : ffLeft(P0), merc: P0.merc ? { n: MERCS[P0.merc.i].n, hp: P0.merc.hp, max: P0.merc.max } : null } : null,
         online: online.size,
         sky: (this.skyTag ? this.skyTag() : null),
         bars: C ? [
@@ -392,7 +409,7 @@ class Session {
 
   newDay() {
     const P = this.P;
-    P.day = today(); P.ff = 20; P.pf = 3; P.hp = mhp(P); P.dr = 0; P.sg = 0; P.st = 0; P.fd = 0; P.fate = null; P.bf = null; P.merc = null;
+    P.day = today(); P.ff = 20; P.ffAt = Date.now(); P.pf = 3; P.hp = mhp(P); P.dr = 0; P.sg = 0; P.st = 0; P.fd = 0; P.fate = null; P.bf = null; P.merc = null;
     if (P.bank > 0) {
       const i = Math.floor(P.bank * 0.03);
       if (i) { P.bank += i; P.al.push(`The bank pays you ${col('y', fmt(i))} gold in interest.`); }
@@ -405,6 +422,8 @@ class Session {
     const P = this.P;
     this.dayRoll();
     if (P.day !== today()) this.newDay();
+    const ffBack = this.ffTick();
+    if (ffBack) P.al.push(col('y', `The forest calls again — ${ffBack} fight${ffBack > 1 ? 's' : ''} restored.`));
     const al = P.al.splice(0);
     save();
     const sky = MOD.sky(today()), eff = MOD.skyEffect(sky);
@@ -433,15 +452,20 @@ class Session {
 
   forest() {
     const P = this.P, o = [], eff = MOD.skyEffect(MOD.sky(today()));
+    this.ffTick();
     if (P.ff > 0) o.push(['L', 'Look for something to kill', () => this.hunt()]);
     if (P.l >= 12) o.push(['D', 'Seek the Red Dragon', () => this.fight({ n: 'The Red Dragon', hp: DRAGON.hp, atk: DRAGON.atk, g: 0, x: 0, art: ART.dragon() }, 'dragon', () => this.dragonWin(), M => this.die(M))]);
     o.push(['V', 'The Dark Horse Tavern', () => this.tavern()]);
     o.push(['T', 'Back to town', () => this.town()]);
-    this.screen('The Dark Forest', ['The trees close in around you.', `Forest fights left today: ${col('g', P.ff)} — refills in ${left(msToMidnight())}`, P.ff < 1 ? col('d', `You are too tired to hunt. The woods refill your strength in ${left(msToMidnight())}.`) : '', ...eff.flatMap(l => wrap(l, 54)).map(l => col('d', l))], o, ART.evt('forest'));
+    const back = P.ff >= FF_MAX ? 'full' : `refills in ${left(ffLeft(P))}`;
+    this.screen('The Dark Forest', ['The trees close in around you.', `Forest fights left: ${col('g', P.ff)} — ${back}`, P.ff < 1 ? col('d', `You are too tired to hunt. Your strength returns in ${left(ffLeft(P))}.`) : '', ...eff.flatMap(l => wrap(l, 54)).map(l => col('d', l))], o, ART.evt('forest'));
   }
 
   hunt() {
     const P = this.P;
+    this.ffTick();
+    if (P.ff < 1) return this.forest();
+    if (P.ff >= FF_MAX) P.ffAt = Date.now();   // the wait starts on the first turn spent, not the first screen seen
     P.ff--;
     MOD.tasks(P, today()).f++;
     if (Math.random() < 0.12 + MOD.sky(today()).ev) return this.event();
